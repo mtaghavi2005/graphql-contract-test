@@ -44,8 +44,7 @@ public sealed class SchemaContractTests
         // Published image documented by GraphQL Inspector:
         // https://the-guild.dev/graphql/inspector/docs/installation
         // A running container is used for ExecAsync; the image's default command is overridden.
-        var container = new ContainerBuilder()
-            .WithImage("kamilkisiela/graphql-inspector:latest")
+        var container = new ContainerBuilder("kamilkisiela/graphql-inspector:latest")
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
             .WithBindMount(SchemaDirectory, "/schemas", AccessMode.ReadOnly)
@@ -62,7 +61,7 @@ public sealed class SchemaContractTests
             });
             Console.WriteLine(result.Stdout);
             Console.WriteLine(result.Stderr);
-            return result.ExitCode;
+            return result.ExitCode ?? throw new InvalidOperationException("Inspector execution produced no exit code.");
         }
     }
 }
