@@ -3,3 +3,5 @@
 .vs/
 .idea/
 TestResults/
+
+GraphQL.ContractTests/Schemas/current-api.graphql
