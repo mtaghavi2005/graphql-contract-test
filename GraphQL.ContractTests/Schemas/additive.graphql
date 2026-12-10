@@ -1,0 +1,10 @@
+type Query {
+  hello: String!
+  user(id: ID!): User
+  version: String
+}
+
+type User {
+  id: ID!
+  name: String!
+}
