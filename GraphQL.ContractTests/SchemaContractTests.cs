@@ -44,6 +44,15 @@ public sealed class SchemaContractTests
         // Published image documented by GraphQL Inspector:
         // https://the-guild.dev/graphql/inspector/docs/installation
         // A running container is used for ExecAsync; the image's default command is overridden.
+        foreach (var name in new[] { baseline, candidate })
+        {
+            var path = Path.Combine(SchemaDirectory, name + ".graphql");
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("Missing GraphQL schema input; do not treat infrastructure failures as breaking changes.", path);
+            }
+        }
+
         var container = new ContainerBuilder("kamilkisiela/graphql-inspector:latest")
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
