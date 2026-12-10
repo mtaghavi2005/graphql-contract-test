@@ -1,0 +1,67 @@
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace GraphQL.ContractTests;
+
+[TestClass]
+public sealed class SchemaContractTests
+{
+    private static readonly string SchemaDirectory =
+        Path.Combine(AppContext.BaseDirectory, "Schemas");
+
+    private static string Load(string name) =>
+        File.ReadAllText(Path.Combine(SchemaDirectory, name + ".graphql"))
+            .Replace("\r\n", "\n").Trim();
+
+    // The checked-in approved schema is the contract. Updating the candidate does NOT
+    // rewrite the approval automatically; review changes before updating the snapshot.
+    [TestMethod]
+    public void CurrentSchema_matches_approved_snapshot()
+    {
+        Assert.AreEqual(Load("approved"), Load("current"),
+            "The schema snapshot changed. Review compatibility and explicitly update approved.graphql.");
+    }
+
+    [TestMethod]
+    public async Task CurrentSchema_has_no_breaking_changes() =>
+        Assert.AreEqual(0, await InspectorExitCodeAsync("current"),
+            "GraphQL Inspector reported a breaking change in the current schema.");
+
+    [TestMethod]
+    public async Task AdditiveSchema_is_accepted() =>
+        Assert.AreEqual(0, await InspectorExitCodeAsync("additive"),
+            "Adding an optional field should not be breaking.");
+
+    [TestMethod]
+    public async Task RemovedField_is_rejected() =>
+        Assert.AreNotEqual(0, await InspectorExitCodeAsync("breaking"),
+            "Removing User.name should be classified as breaking.");
+
+    private static async Task<long> InspectorExitCodeAsync(string candidate)
+    {
+        // Published image documented by GraphQL Inspector:
+        // https://the-guild.dev/graphql/inspector/docs/installation
+        // A running container is used for ExecAsync; the image's default command is overridden.
+        var container = new ContainerBuilder()
+            .WithImage("kamilkisiela/graphql-inspector:latest")
+            .WithEntrypoint("/bin/sh")
+            .WithCommand("-c", "sleep 600")
+            .WithBindMount(SchemaDirectory, "/schemas", AccessMode.ReadOnly)
+            .Build();
+
+        await using (container)
+        {
+            await container.StartAsync();
+            var result = await container.ExecAsync(new[]
+            {
+                "graphql-inspector", "diff",
+                "/schemas/approved.graphql",
+                $"/schemas/{candidate}.graphql"
+            });
+            Console.WriteLine(result.Stdout);
+            Console.WriteLine(result.Stderr);
+            return result.ExitCode;
+        }
+    }
+}
