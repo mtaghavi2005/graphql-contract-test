@@ -39,7 +39,7 @@ public sealed class SchemaContractTests
         Assert.AreNotEqual(0, await InspectorExitCodeAsync("breaking"),
             "Removing User.name should be classified as breaking.");
 
-    internal static async Task<long> InspectorExitCodeAsync(string candidate)
+    internal static async Task<long> InspectorExitCodeAsync(string candidate, string baseline = "approved")
     {
         // Published image documented by GraphQL Inspector:
         // https://the-guild.dev/graphql/inspector/docs/installation
@@ -56,7 +56,7 @@ public sealed class SchemaContractTests
             var result = await container.ExecAsync(new[]
             {
                 "graphql-inspector", "diff",
-                "/schemas/approved.graphql",
+                $"/schemas/{baseline}.graphql",
                 $"/schemas/{candidate}.graphql"
             });
             Console.WriteLine(result.Stdout);
