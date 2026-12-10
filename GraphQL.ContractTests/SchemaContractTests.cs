@@ -8,7 +8,7 @@ namespace GraphQL.ContractTests;
 [TestClass]
 public sealed class SchemaContractTests
 {
-    private static readonly string SchemaDirectory =
+    internal static readonly string SchemaDirectory =
         Path.Combine(AppContext.BaseDirectory, "Schemas");
 
     private static string Load(string name) =>
@@ -39,7 +39,7 @@ public sealed class SchemaContractTests
         Assert.AreNotEqual(0, await InspectorExitCodeAsync("breaking"),
             "Removing User.name should be classified as breaking.");
 
-    private static async Task<long> InspectorExitCodeAsync(string candidate)
+    internal static async Task<long> InspectorExitCodeAsync(string candidate)
     {
         // Published image documented by GraphQL Inspector:
         // https://the-guild.dev/graphql/inspector/docs/installation
