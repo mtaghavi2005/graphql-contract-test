@@ -22,5 +22,9 @@ jobs:
         run: docker info
       - name: Restore
         run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
+      - name: Export running ASP.NET GraphQL schema
+        run: dotnet run --project GraphQL.SampleApi/GraphQL.SampleApi.csproj -- schema export --output "$GITHUB_WORKSPACE/GraphQL.ContractTests/Schemas/current-api.graphql"
+      - name: Show exported schema (for initial snapshot review)
+        run: cat GraphQL.ContractTests/Schemas/current-api.graphql
       - name: Test
         run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
