@@ -21,9 +21,11 @@ public sealed class ActualApiSchemaTests
     public async Task Executable_HotChocolate_schema_has_no_breaking_changes()
     {
         // Independent, Git-tracked published baseline; manual snapshot approval must not change this.
-        var exit = await SchemaContractTests.InspectorExitCodeAsync("current-api", "baseline-api");
-        Assert.AreEqual(0L, exit,
-            "The live GraphQL schema contains breaking changes compared to baseline-api.graphql. " +
-            "Approving a snapshot does not waive compatibility.");
+        var report = await InspectorBreakingReport.GenerateAsync("current-api", "baseline-api");
+        if (report is not null)
+        {
+            Assert.Fail("Breaking GraphQL changes were found. Report: " + report +
+                        Environment.NewLine + await File.ReadAllTextAsync(report));
+        }
     }
 }
