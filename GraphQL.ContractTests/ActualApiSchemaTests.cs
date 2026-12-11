@@ -5,6 +5,10 @@ namespace GraphQL.ContractTests;
 [TestClass]
 public sealed class ActualApiSchemaTests
 {
+    [ClassInitialize]
+    public static Task InitializeAsync(TestContext context) =>
+        SchemaExportSetup.ExportCurrentSchemaAsync();
+
     private static string Read(string name) =>
         File.ReadAllText(Path.Combine(SchemaContractTests.SchemaDirectory, name + ".graphql"))
             .Replace("\r\n", "\n").Trim();
