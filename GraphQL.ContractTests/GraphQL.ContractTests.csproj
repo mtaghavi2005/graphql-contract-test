@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Schemas/**/*.graphql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Inspector/*.cjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
