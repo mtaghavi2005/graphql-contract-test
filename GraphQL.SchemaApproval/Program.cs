@@ -1,97 +1,94 @@
-using System.Diagnostics;
+using GraphQL.ContractCore;
 
-var directory = new DirectoryInfo(Environment.CurrentDirectory);
-while (directory is not null &&
-       !File.Exists(Path.Combine(directory.FullName, "GraphQL.SampleApi", "GraphQL.SampleApi.csproj")))
+static int Usage()
 {
-    directory = directory.Parent;
-}
-
-if (directory is null)
-{
-    Console.Error.WriteLine("Run from within the repository checkout.");
+    Console.WriteLine("""
+        GraphQL contract commands:
+          dotnet run --project GraphQL.SchemaApproval -- status
+          dotnet run --project GraphQL.SchemaApproval -- approve <fingerprint> --reason "<why>"
+          dotnet run --project GraphQL.SchemaApproval -- update-schema
+        """);
     return 2;
 }
 
-var root = directory.FullName;
-var schemas = Path.Combine(root, "GraphQL.ContractTests", "Schemas");
-var approved = Path.Combine(schemas, "approved-api.graphql");
-var received = Path.Combine(schemas, "current-api.received.graphql");
-var baseline = Path.Combine(schemas, "baseline-api.graphql");
+if (args.Length == 0)
+    return Usage();
 
-if (args.Length != 1 || (args[0] != "approve" && args[0] != "status"))
-{
-    Console.WriteLine("Usage: dotnet run --project GraphQL.SchemaApproval -- [status|approve]");
-    return 2;
-}
-
-if (!File.Exists(baseline))
-{
-    Console.Error.WriteLine("Missing immutable compatibility baseline; refusing approval.");
-    return 2;
-}
-
-if (File.Exists(received))
-{
-    File.Delete(received);
-}
-
-var psi = new ProcessStartInfo("dotnet")
-{
-    WorkingDirectory = root,
-    RedirectStandardError = true,
-    RedirectStandardOutput = true,
-    UseShellExecute = false
-};
-
-foreach (var value in new[] {
-    "run", "--project", Path.Combine(root, "GraphQL.SampleApi", "GraphQL.SampleApi.csproj"),
-    "--no-launch-profile", "--", "schema", "export", "--output", received
-})
-{
-    psi.ArgumentList.Add(value);
-}
-
-using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start schema exporter");
-var stdout = process.StandardOutput.ReadToEndAsync();
-var stderr = process.StandardError.ReadToEndAsync();
-using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 try
 {
-    await process.WaitForExitAsync(timeout.Token);
-}
-catch (OperationCanceledException)
-{
-    if (!process.HasExited) process.Kill(entireProcessTree: true);
-    throw new TimeoutException("Schema export exceeded three minutes.");
-}
+    var root = ContractPaths.FindRepositoryRoot(Environment.CurrentDirectory);
 
-if (process.ExitCode != 0 || !File.Exists(received))
-{
-    Console.Error.WriteLine($"Schema export failed: {await stderr}\n{await stdout}");
-    return 1;
-}
+    switch (args[0])
+    {
+        case "status" when args.Length == 1:
+        {
+            var check = await ContractWorkflow.CheckAsync(root);
+            Console.WriteLine($"Breaking changes detected: {check.BreakingChanges.Count}");
+            Console.WriteLine($"Not approved: {check.UnapprovedChanges.Count}");
+            foreach (var change in check.UnapprovedChanges)
+                Console.WriteLine($"{change.Fingerprint}  {change.Path} — {change.Message}");
+            if (check.ReceivedReportPath is not null)
+                Console.WriteLine("Review: " + check.ReceivedReportPath);
 
-var current = (await File.ReadAllTextAsync(received)).Replace("\r\n", "\n").Trim();
-var previous = File.Exists(approved)
-    ? (await File.ReadAllTextAsync(approved)).Replace("\r\n", "\n").Trim()
-    : null;
-if (current == previous)
-{
-    Console.WriteLine("No snapshot changes.");
-    return 0;
-}
+            if (!ContractWorkflow.IsSnapshotInSync(root, check.CurrentSchemaPath))
+                Console.WriteLine("NOTE: checked-in SDL differs; run update-schema after approval.");
 
-Console.WriteLine($"Schema changed. Review received SDL: {received}");
-Console.WriteLine($"Approved SDL: {approved}");
-if (args[0] == "status")
-{
-    Console.WriteLine("Run 'dotnet run --project GraphQL.SchemaApproval -- approve' to accept the snapshot.");
-    return 0;
-}
+            return check.UnapprovedChanges.Count == 0 ? 0 : 1;
+        }
+        case "approve" when args.Length == 4 && args[2] == "--reason":
+        {
+            var fingerprint = args[1];
+            var reason = args[3].Trim();
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new ArgumentException("Approval requires a nonempty --reason.");
 
-// Explicit opt-in; this deliberately never updates baseline-api.graphql.
-// CI still enforces compatibility with the independent published baseline.
-await File.WriteAllTextAsync(approved, await File.ReadAllTextAsync(received));
-Console.WriteLine("Snapshot approved. baseline-api.graphql was not modified.");
-return 0;
+            // Regenerate and validate the changes before approving a fingerprint.
+            var check = await ContractWorkflow.CheckAsync(root);
+            var change = check.UnapprovedChanges.SingleOrDefault(x => x.Fingerprint == fingerprint);
+            if (change is null)
+                throw new InvalidOperationException("Fingerprint is not an unapproved breaking change in the current comparison.");
+
+            var document = BreakingApprovalStore.Load(root);
+            document.ApprovedBreakingChanges.Add(new ApprovedBreakingChange
+            {
+                Fingerprint = change.Fingerprint, Type = change.Type, Path = change.Path,
+                Message = change.Message, ApprovedAt = DateTimeOffset.UtcNow, Reason = reason
+            });
+            await BreakingApprovalStore.SaveAsync(root, document);
+
+            // Reevaluate the already-computed changes without rerunning Docker.
+            var remaining = BreakingApprovalStore.NotApproved(check.BreakingChanges, document);
+            if (remaining.Count == 0 && check.ReceivedReportPath is not null)
+                File.Delete(check.ReceivedReportPath);
+
+            Console.WriteLine("Approved: " + change.Fingerprint);
+            Console.WriteLine("Review and commit: " + ContractPaths.Approvals(root));
+            Console.WriteLine($"Unapproved changes remaining: {remaining.Count}");
+            return remaining.Count == 0 ? 0 : 1;
+        }
+        case "update-schema" when args.Length == 1:
+        {
+            // Promotion happens only AFTER an explicit compatibility check against origin/main.
+            var check = await ContractWorkflow.CheckAsync(root);
+            if (check.UnapprovedChanges.Count > 0)
+            {
+                Console.Error.WriteLine("Refusing to update the baseline: unapproved breaking changes remain.");
+                Console.Error.WriteLine("Review: " + check.ReceivedReportPath);
+                return 1;
+            }
+
+            var target = ContractPaths.ReferenceSchema(root);
+            File.Copy(check.CurrentSchemaPath, target, true);
+            Console.WriteLine("Updated the working-tree reference schema: " + target);
+            Console.WriteLine("Commit the SDL diff so the next main branch has the new baseline.");
+            return 0;
+        }
+        default:
+            return Usage();
+    }
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine(error);
+    return 2;
+}

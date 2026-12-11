@@ -12,6 +12,7 @@
     <PackageReference Include="Testcontainers" Version="4.17.0" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../GraphQL.ContractCore/GraphQL.ContractCore.csproj" />
     <None Include="Schemas/**/*.graphql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Inspector/*.cjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

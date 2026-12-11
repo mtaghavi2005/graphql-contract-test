@@ -1,76 +1,105 @@
 # GraphQL Contract Tests
 
-.NET 10, MSTest v4, Hot Chocolate v16 and GraphQL Inspector in Testcontainers.
+A local-first contract-testing example using **.NET 10**, **MSTest 4**, **Hot Chocolate v16** and
+**GraphQL Inspector** running via .NET Testcontainers. Both CLI and MSTest use the same C# engine.
 
-## Policy: block breaking changes only
+## How it works
 
-- A MSTest `[ClassInitialize]` automatically exports the **actual C# API schema** to `GraphQL.ContractTests/bin/Debug/net10.0/Schemas/current-api.graphql`.
-- `GraphQL.ContractTests/Schemas/baseline-api.graphql` is the separately versioned *published compatibility baseline*. GraphQL Inspector compares it with the current schema; breaking changes cause the compatibility test to fail.
-- Non-breaking SDL changes are **allowed** by the compatibility test. There is deliberately no assertion requiring an exact approved snapshot match.
-- GraphQL Inspector invokes a bundled `--onComplete` callback: **only if breaking changes exist** it writes `Reports/breaking-changes.json` (with type, path and message). The MSTest test fails and prints this report. If no breaking changes exist, it creates no report; a stale report is deleted at the beginning of each check. CI uploads the report as an artifact when present.
-- Execution errors (e.g. unavailable Docker or malformed SDL) throw exceptions and do not masquerade as breaking changes.
-- `GraphQL.ContractTests/Schemas/approved-api.graphql` is an optional, human-reviewed snapshot for recording the current expected schema; approving it **never** updates the compatibility baseline.
-- The example `SchemaContractTests` retains standalone fixtures for additive, removed-field, and exact snapshot comparison demonstrations. The exact snapshot test uses static fixture files only and is **not** checking the live C# DTOs.
+The source of truth is `GraphQL.ContractTests/Schemas/approved-api.graphql` **in `origin/main`**,
+not the editable copy in the current feature branch. The current SDL is exported from the C#
+API by Hot Chocolate each run. GraphQL Inspector compares them and returns structured breaking
+changes through its supported `--onComplete` callback.
 
-## One-command test
+Each detected breaking change is identified by a deterministic SHA-256 fingerprint of Inspector's
+`type`, `path`, and **recursively canonicalized `meta`**. Human-readable messages, timestamps and
+PR numbers do *not* contribute to the fingerprint. Approved exceptions are stored in the
+Git-tracked `GraphQL.ContractTests/Approvals/approved-breaking.json` with a reason and UTC date.
 
-Requires .NET 10 SDK and Docker Engine:
+The compatibility test **fails only for unapproved BREAKING changes**; additive and dangerous
+changes do not require a suppression. The separate schema-synchronization test requires the
+checked-in SDL to match the executable code, so that future PRs receive an accurate main baseline.
+
+## Local development
+
+Requirements: .NET 10 SDK, Docker Engine, Git checkout with an existing `origin/main` ref.
+If the reference is missing or stale, refresh it explicitly:
+
+```bash
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+```
+
+Everything can run locally in Rider or a terminal:
 
 ```bash
 dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj
 ```
 
-No separate export step, Node.js installation, or local Dockerfile is needed.
+If you remove `Book.author`, the compatibility test fails and writes:
 
-## Snapshot review and approval (optional)
+`GraphQL.ContractTests/bin/contract-artifacts/Reports/breaking-changes.received.json`
 
-After editing Query, Mutation, or a DTO:
+It contains the **fingerprint**, type, path, message and structured metadata of only the
+**unapproved** breaking changes. On a clean run the stale received report is deleted.
 
-```bash
-dotnet run --project GraphQL.SchemaApproval -- status
+### Approve an intentional breaking change
+
+1. Inspect `breaking-changes.received.json` and assess impact.
+2. Copy the fingerprint for the **specific** intended change.
+3. Run this command locally, with a meaningful reason:
+
+   ```bash
+   dotnet run --project GraphQL.SchemaApproval -- approve sha256:<fingerprint> --reason "Replaced by Book.writer"
+   ```
+
+4. The command records `fingerprint`, `type`, `path`, `message`, `approvedAt` and
+   `reason` in `GraphQL.ContractTests/Approvals/approved-breaking.json`.
+5. Run `dotnet run --project GraphQL.SchemaApproval -- update-schema` to refresh the **working-tree**
+   SDL **after** all breaking changes are approved. This command checks against `origin/main` before
+   copying the new schema, so it cannot hide new breaking changes.
+6. Rerun `dotnet test`. Commit both the approval JSON and approved SDL in the PR for review.
+
+Use `dotnet run --project GraphQL.SchemaApproval -- status` to regenerate the schema and report
+outstanding breaking changes without approving anything.
+
+### How the baseline advances
+
+The copy of `approved-api.graphql` in a feature branch is a **candidate**. The test reads the
+previous reference from `origin/main` via `git show`; changing the candidate file cannot bypass
+compatibility checks. After review and merge, the newly committed SDL becomes the reference for
+the next PR. No custom Azure DevOps Task or PR-specific API is needed.
+
+Approval history remains in Git; v1 does not expire an identical historical fingerprint after
+the main baseline advances. For a future stricter policy, add baseline identity or expiry then.
+
+The example also includes independent fixed-SDL fixture tests for additive, removed-field, and
+structured Inspector reporting.
+
+## Azure Pipelines
+
+Use built-in tasks, not a custom extension. The hosted/self-hosted agent must have Docker:
+
+```yaml
+steps:
+  - checkout: self
+    fetchDepth: 0
+
+  - bash: |
+      git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+    displayName: Fetch reference schema
+
+  - task: UseDotNet@2
+    inputs:
+      version: '10.0.x'
+
+  - task: DotNetCoreCLI@2
+    inputs:
+      command: test
+      projects: 'GraphQL.ContractTests/GraphQL.ContractTests.csproj'
 ```
 
-This exports a fresh schema to `GraphQL.ContractTests/Schemas/current-api.received.graphql` and reports whether it differs from `approved-api.graphql`. Inspect the SDL and diff. To explicitly accept:
+The same `dotnet test` command works in GitHub Actions, Azure Pipelines, or Rider.
 
-```bash
-dotnet run --project GraphQL.SchemaApproval -- approve
-```
+## Useful links
 
-The `approve` command regenerates the received SDL and copies it to `approved-api.graphql`. Commit that file after review. The received file stays untracked; the approved snapshot is Git-tracked.
-
-**Important:** Approval does not waive breaking changes. `baseline-api.graphql` remains untouched. It must only change as part of an intentional, separately reviewed API-version/release-baseline process; never automatically as part of snapshot approval.
-
-## Example operations
-
-```graphql
-query { hello bookById(id: 1) { id title author } }
-mutation { createBook(title: "Example", author: "Someone") { id title author } }
-```
-
-Run the sample ASP.NET server with `dotnet run --project GraphQL.SampleApi`.
-
-CI: `.github/workflows/test.yml`.
-
-## Breaking-change report
-
-The file exists **only when at least one breaking change is found**:
-
-`GraphQL.ContractTests/bin/Debug/net10.0/Reports/breaking-changes.json`
-
-Example shape:
-
-```json
-{
-  "breakingChanges": [
-    {
-      "type": "FIELD_REMOVED",
-      "path": "Book.author",
-      "message": "Field 'author' was removed from object type 'Book'",
-      "criticality": "BREAKING",
-      "reason": null
-    }
-  ]
-}
-```
-
-This is generated using GraphQL Inspector's official `--onComplete` extension mechanism and **not** by parsing terminal output or assuming that every non-zero exit code means a breaking change. The example values above are illustrative; exact messages depend on Inspector's version.
+- [GraphQL Inspector diff](https://the-guild.dev/graphql/inspector/docs/commands/diff)
+- [Microsoft package validation / ApiCompat](https://learn.microsoft.com/dotnet/fundamentals/apicompat/package-validation/overview)

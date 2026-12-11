@@ -10,10 +10,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
-      - name: Checkout
+      - name: Checkout with Git history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch approved main reference
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - name: Install .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -22,14 +26,12 @@ jobs:
         run: docker info
       - name: Restore
         run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
-      - name: Check C# snapshot approval tool
-        run: dotnet run --project GraphQL.SchemaApproval -- status
       - name: Test
         run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
-      - name: Upload breaking-change report when present
+      - name: Upload unapproved breaking changes
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: graphql-breaking-changes
-          path: GraphQL.ContractTests/bin/Debug/net10.0/Reports/breaking-changes.json
+          name: graphql-unapproved-breaking-changes
+          path: GraphQL.ContractTests/bin/contract-artifacts/Reports/breaking-changes.received.json
           if-no-files-found: ignore
