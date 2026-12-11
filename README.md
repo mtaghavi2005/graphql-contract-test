@@ -1,16 +1,16 @@
 # GraphQL Contract Tests
 
-Executable .NET 10 + MSTest v4 + Hot Chocolate v16 + GraphQL Inspector compatibility example.
+.NET 10, MSTest v4, Hot Chocolate v16 and GraphQL Inspector in Testcontainers.
 
-## What gets tested
+## Policy: block breaking changes only
 
-- The ASP.NET Core project `GraphQL.SampleApi` exposes real GraphQL `Query` and `Mutation` resolvers.
-- The MSTest `[ClassInitialize]` method in `ActualApiSchemaTests` calls reusable `SchemaExportSetup.ExportCurrentSchemaAsync()`, exporting SDL from the executable Hot Chocolate schema only for that test class. Other test classes do not trigger the export.
-- The exported schema is compared byte-for-byte (after newline normalization) against `GraphQL.ContractTests/Schemas/approved-api.graphql`, which is reviewed and versioned in Git.
-- GraphQL Inspector compares approved vs current SDL inside its published Docker image via Testcontainers (.NET). No Node.js installation or Dockerfile required.
-- Extra fixed-SDL tests demonstrate that an additive field is compatible while removing a field is rejected.
+- A MSTest `[ClassInitialize]` automatically exports the **actual C# API schema** to `GraphQL.ContractTests/bin/Debug/net10.0/Schemas/current-api.graphql`.
+- `GraphQL.ContractTests/Schemas/baseline-api.graphql` is the separately versioned *published compatibility baseline*. GraphQL Inspector compares it with the current schema; breaking changes cause the compatibility test to fail.
+- Non-breaking SDL changes are **allowed** by the compatibility test. There is deliberately no assertion requiring an exact approved snapshot match.
+- `GraphQL.ContractTests/Schemas/approved-api.graphql` is an optional, human-reviewed snapshot for recording the current expected schema; approving it **never** updates the compatibility baseline.
+- The example `SchemaContractTests` retains standalone fixtures for additive, removed-field, and exact snapshot comparison demonstrations. The exact snapshot test uses static fixture files only and is **not** checking the live C# DTOs.
 
-## Run locally
+## One-command test
 
 Requires .NET 10 SDK and Docker Engine:
 
@@ -18,29 +18,33 @@ Requires .NET 10 SDK and Docker Engine:
 dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj
 ```
 
-For the API endpoint:
+No separate export step, Node.js installation, or local Dockerfile is needed.
+
+## Snapshot review and approval (optional)
+
+After editing Query, Mutation, or a DTO:
 
 ```bash
-dotnet run --project GraphQL.SampleApi/GraphQL.SampleApi.csproj
+dotnet run --project GraphQL.SchemaApproval -- status
 ```
 
-Open `http://localhost:5210/graphql` (see launch settings).
+This exports a fresh schema to `GraphQL.ContractTests/Schemas/current-api.received.graphql` and reports whether it differs from `approved-api.graphql`. Inspect the SDL and diff. To explicitly accept:
 
-Sample GraphQL operations:
+```bash
+dotnet run --project GraphQL.SchemaApproval -- approve
+```
+
+The `approve` command regenerates the received SDL and copies it to `approved-api.graphql`. Commit that file after review. The received file stays untracked; the approved snapshot is Git-tracked.
+
+**Important:** Approval does not waive breaking changes. `baseline-api.graphql` remains untouched. It must only change as part of an intentional, separately reviewed API-version/release-baseline process; never automatically as part of snapshot approval.
+
+## Example operations
 
 ```graphql
 query { hello bookById(id: 1) { id title author } }
 mutation { createBook(title: "Example", author: "Someone") { id title author } }
 ```
 
-## Approving schema changes
+Run the sample ASP.NET server with `dotnet run --project GraphQL.SampleApi`.
 
-1. Edit the C# Query/Mutation/domain types.
-2. Run `dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj`. The MSTest class initializer exports current SDL and any schema drift causes the snapshot test to fail.
-3. Review GraphQL Inspector compatibility findings before approving anything.
-4. Only after explicit code review, copy the freshly generated SDL from `GraphQL.ContractTests/bin/Debug/net10.0/Schemas/current-api.graphql` over `GraphQL.ContractTests/Schemas/approved-api.graphql` and commit the approved version.
-5. Never update `approved-api.graphql` automatically during CI; that would bypass compatibility review.
-
-**Note:** A non-zero exit code from a tool can also indicate execution errors. The test checks input existence, but the prototype's Inspector wrapper should be further hardened to distinguish operational failures from schema compatibility results. Never accept a tool error as proof of a breaking change.
-
-CI definition: `.github/workflows/test.yml`.
+CI: `.github/workflows/test.yml`.
