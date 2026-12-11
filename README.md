@@ -5,7 +5,7 @@ Executable .NET 10 + MSTest v4 + Hot Chocolate v16 + GraphQL Inspector compatibi
 ## What gets tested
 
 - The ASP.NET Core project `GraphQL.SampleApi` exposes real GraphQL `Query` and `Mutation` resolvers.
-- MSTest assembly initialization **exports SDL from the executable Hot Chocolate schema** using the v16 schema export command, including when tests are run locally with a single `dotnet test`. CI uses that same command.
+- The MSTest `[ClassInitialize]` method in `ActualApiSchemaTests` calls reusable `SchemaExportSetup.ExportCurrentSchemaAsync()`, exporting SDL from the executable Hot Chocolate schema only for that test class. Other test classes do not trigger the export.
 - The exported schema is compared byte-for-byte (after newline normalization) against `GraphQL.ContractTests/Schemas/approved-api.graphql`, which is reviewed and versioned in Git.
 - GraphQL Inspector compares approved vs current SDL inside its published Docker image via Testcontainers (.NET). No Node.js installation or Dockerfile required.
 - Extra fixed-SDL tests demonstrate that an additive field is compatible while removing a field is rejected.
@@ -36,7 +36,7 @@ mutation { createBook(title: "Example", author: "Someone") { id title author } }
 ## Approving schema changes
 
 1. Edit the C# Query/Mutation/domain types.
-2. Run `dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj`. Test assembly setup exports current SDL and any schema drift causes the snapshot test to fail.
+2. Run `dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj`. The MSTest class initializer exports current SDL and any schema drift causes the snapshot test to fail.
 3. Review GraphQL Inspector compatibility findings before approving anything.
 4. Only after explicit code review, copy the freshly generated SDL from `GraphQL.ContractTests/bin/Debug/net10.0/Schemas/current-api.graphql` over `GraphQL.ContractTests/Schemas/approved-api.graphql` and commit the approved version.
 5. Never update `approved-api.graphql` automatically during CI; that would bypass compatibility review.
