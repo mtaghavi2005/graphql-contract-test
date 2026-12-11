@@ -1,15 +1,11 @@
 using System.Diagnostics;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace GraphQL.ContractTests;
 
-[TestClass]
-public sealed class SchemaExportSetup
+public static class SchemaExportSetup
 {
-    // AssemblyInitialize runs once before any test, also when the tests are
-    // launched directly with "dotnet test" instead of through GitHub Actions.
-    [AssemblyInitialize]
-    public static async Task ExportCurrentSchema(TestContext _)
+    // Invoke from MSTest [ClassInitialize] for only the classes that require a live schema.
+    public static async Task ExportCurrentSchemaAsync()
     {
         var project = FindSampleApiProject();
         var output = Path.Combine(SchemaContractTests.SchemaDirectory, "current-api.graphql");
