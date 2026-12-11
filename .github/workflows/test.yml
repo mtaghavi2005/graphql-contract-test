@@ -28,6 +28,9 @@ jobs:
         run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
       - name: Test
         run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
+      - name: End-to-end removal, approval, and baseline refresh (PR smoke test)
+        if: github.event_name == 'pull_request'
+        run: bash .github/scripts/smoke-approval.sh
       - name: Upload unapproved breaking changes
         if: always()
         uses: actions/upload-artifact@v4
