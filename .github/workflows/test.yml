@@ -22,5 +22,7 @@ jobs:
         run: docker info
       - name: Restore
         run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
+      - name: Check C# snapshot approval tool
+        run: dotnet run --project GraphQL.SchemaApproval -- status
       - name: Test
         run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
