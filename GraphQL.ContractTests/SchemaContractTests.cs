@@ -39,6 +39,27 @@ public sealed class SchemaContractTests
         Assert.AreNotEqual(0, await InspectorExitCodeAsync("breaking"),
             "Removing User.name should be classified as breaking.");
 
+    [TestMethod]
+    public async Task Breaking_changes_produce_structured_report()
+    {
+        string? report = null;
+        try
+        {
+            report = await InspectorBreakingReport.GenerateAsync("breaking", "approved");
+            Assert.IsNotNull(report, "Removing a field must generate a breaking-change report.");
+            using var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(report));
+            var changes = json.RootElement.GetProperty("breakingChanges");
+            Assert.IsTrue(changes.GetArrayLength() > 0);
+            Assert.IsTrue(changes.EnumerateArray().Any(change =>
+                change.GetProperty("message").GetString()!.Contains("name", StringComparison.OrdinalIgnoreCase)));
+        }
+        finally
+        {
+            if (report is not null && File.Exists(report))
+                File.Delete(report);
+        }
+    }
+
     internal static async Task<long> InspectorExitCodeAsync(string candidate, string baseline = "approved")
     {
         // Published image documented by GraphQL Inspector:
