@@ -26,3 +26,10 @@ jobs:
         run: dotnet run --project GraphQL.SchemaApproval -- status
       - name: Test
         run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
+      - name: Upload breaking-change report when present
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: graphql-breaking-changes
+          path: GraphQL.ContractTests/bin/Debug/net10.0/Reports/breaking-changes.json
+          if-no-files-found: ignore
