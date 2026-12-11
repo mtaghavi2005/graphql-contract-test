@@ -5,3 +5,5 @@
 TestResults/
 
 GraphQL.ContractTests/Schemas/current-api.graphql
+
+GraphQL.ContractTests/Schemas/*.received.graphql
