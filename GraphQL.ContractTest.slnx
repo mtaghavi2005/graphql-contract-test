@@ -4,8 +4,9 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/GraphQL.SampleApi/GraphQL.SampleApi.csproj" />
+    <Project Path="samples/GraphQL.SampleApi.ContractTests/GraphQL.SampleApi.ContractTests.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/GraphQL.ContractTests/GraphQL.ContractTests.csproj" />
+    <Project Path="tests/GraphQL.ContractTesting.Tests/GraphQL.ContractTesting.Tests.csproj" />
   </Folder>
 </Solution>

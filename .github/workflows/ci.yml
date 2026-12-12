@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Restore & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore GraphQL.ContractTest.slnx
+      - name: Build
+        run: dotnet build GraphQL.ContractTest.slnx --no-restore -c Release
+
+  test:
+    name: Test & Smoke Test
+    needs: build
+    uses: ./.github/workflows/test.yml
+    with:
+      run-smoke-test: ${{ github.event_name == 'pull_request' }}
+
+  package:
+    name: Pack NuGet Package
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Pack GraphQL.ContractTesting
+        run: |
+          dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj -c Release -o artifacts/nupkg
+          unzip -l artifacts/nupkg/GraphQL.ContractTesting.*.nupkg | grep -q "buildTransitive/GraphQL.ContractTesting.targets"
+      - name: Upload NuGet package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: graphql-contract-testing-nupkg
+          path: artifacts/nupkg/

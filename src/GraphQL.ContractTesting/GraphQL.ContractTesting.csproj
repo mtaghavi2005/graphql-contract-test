@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="GraphQL.ContractTests" />
+    <InternalsVisibleTo Include="GraphQL.ContractTesting.Tests" />
   </ItemGroup>
 
   <ItemGroup>

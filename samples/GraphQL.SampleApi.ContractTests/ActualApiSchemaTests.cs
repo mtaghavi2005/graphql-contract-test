@@ -1,7 +1,7 @@
 using GraphQL.ContractTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace GraphQL.ContractTests;
+namespace GraphQL.SampleApi.ContractTests;
 
 [TestClass]
 public sealed class ActualApiSchemaTests

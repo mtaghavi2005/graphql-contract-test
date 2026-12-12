@@ -2,7 +2,7 @@ using System.Text.Json;
 using GraphQL.ContractTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace GraphQL.ContractTests;
+namespace GraphQL.ContractTesting.Tests;
 
 [TestClass]
 public sealed class ApprovalWorkflowTests
@@ -227,5 +227,12 @@ public sealed class ApprovalWorkflowTests
             SchemaSources.ParseRenamedPath(diff, "tests/GraphQL.ContractTests/Schemas/approved-api.graphql"));
         Assert.IsNull(
             SchemaSources.ParseRenamedPath(diff, "tests/GraphQL.ContractTests/Schemas/other.graphql"));
+    }
+
+    [TestMethod]
+    public void BuildTransitive_targets_forward_msbuild_properties_to_AssemblyMetadata()
+    {
+        var settings = GraphQLContractSettings.Load();
+        Assert.AreEqual("artifacts/from-msbuild-targets", settings.ArtifactsPath);
     }
 }

@@ -1,6 +1,6 @@
 using GraphQL.ContractTesting;
 
-namespace GraphQL.ContractTests;
+namespace GraphQL.SampleApi.ContractTests;
 
 public static class SchemaExportSetup
 {

@@ -5,14 +5,15 @@ A local-first, Verify-style GraphQL contract-testing library and example using *
 ## Repository layout
 
 - `src/GraphQL.ContractTesting/` — reusable, packable NuGet class library (`GraphQL.ContractTesting`) with `buildTransitive/GraphQL.ContractTesting.targets` to automatically forward `<GraphQLContract*>` MSBuild properties into `AssemblyMetadata`.
+- `tests/GraphQL.ContractTesting.Tests/` — unit and integration test suite for the `GraphQL.ContractTesting` library.
 - `samples/GraphQL.SampleApi/` — sample Hot Chocolate v16 GraphQL API.
-- `tests/GraphQL.ContractTests/` — MSTest contract and unit test suite referencing `src/GraphQL.ContractTesting/`.
+- `samples/GraphQL.SampleApi.ContractTests/` — sample consumer contract test project for `GraphQL.SampleApi` referencing `src/GraphQL.ContractTesting/`.
 
 ## How it works
 
-The source of truth is `tests/GraphQL.ContractTests/Schemas/approved-api.graphql` **in `origin/main`**, not the editable copy in the current feature branch. Each test run exports the current SDL from the C# API via Hot Chocolate and compares it against `origin/main` using a pinned multi-arch GraphQL Inspector Docker image (`--onComplete` structured callback).
+The source of truth is `samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.graphql` **in `origin/main`**, not the editable copy in the current feature branch. Each test run exports the current SDL from the C# API via Hot Chocolate and compares it against `origin/main` using a pinned multi-arch GraphQL Inspector Docker image (`--onComplete` structured callback).
 
-Each detected breaking change is identified by a deterministic SHA-256 fingerprint of Inspector's `type`, `path`, and **recursively canonicalized `meta`**. Human-readable messages, timestamps, and PR numbers do *not* contribute to the fingerprint. Approved exceptions live in the Git-tracked `tests/GraphQL.ContractTests/Approvals/approved-breaking.json`.
+Each detected breaking change is identified by a deterministic SHA-256 fingerprint of Inspector's `type`, `path`, and **recursively canonicalized `meta`**. Human-readable messages, timestamps, and PR numbers do *not* contribute to the fingerprint. Approved exceptions live in the Git-tracked `samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.json`.
 
 Two separate tests enforce two clear invariants:
 1. **`Executable_HotChocolate_schema_has_no_unapproved_breaking_changes`** — fails only for unapproved **BREAKING** changes against `origin/main` (additive/dangerous changes pass).
@@ -23,7 +24,7 @@ Two separate tests enforce two clear invariants:
 Requirements: .NET 10 SDK, Docker Engine (Docker Desktop / Colima / OrbStack), and a Git checkout with your remote default branch (`origin/main` or `origin/master`).
 
 All contract settings are resolved in order:
-1. `tests/GraphQL.ContractTests/appsettings.json` (`GraphQLContract:<Key>`)
+1. `samples/GraphQL.SampleApi.ContractTests/appsettings.json` (`GraphQLContract:<Key>`)
 2. `.csproj` MSBuild properties (`<GraphQLContract*>`, forwarded automatically via `buildTransitive/GraphQL.ContractTesting.targets`)
 3. `GRAPHQL_CONTRACT_*` environment variables
 4. Built-in defaults (e.g. `BaseRef` auto-detects `refs/remotes/origin/HEAD` → `origin/main` → `origin/master`; `LaunchDiffTool` defaults to `true`)
@@ -33,8 +34,8 @@ Example `.csproj` configuration in a consuming test project:
 ```xml
 <PropertyGroup>
   <GraphQLContractApiProjectPath>samples/GraphQL.SampleApi/GraphQL.SampleApi.csproj</GraphQLContractApiProjectPath>
-  <GraphQLContractApprovedSchemaPath>tests/GraphQL.ContractTests/Schemas/approved-api.graphql</GraphQLContractApprovedSchemaPath>
-  <GraphQLContractApprovedBreakingPath>tests/GraphQL.ContractTests/Approvals/approved-breaking.json</GraphQLContractApprovedBreakingPath>
+  <GraphQLContractApprovedSchemaPath>samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.graphql</GraphQLContractApprovedSchemaPath>
+  <GraphQLContractApprovedBreakingPath>samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.json</GraphQLContractApprovedBreakingPath>
   <GraphQLContractBaseRef>refs/remotes/origin/master</GraphQLContractBaseRef>
   <GraphQLContractLaunchDiffTool>false</GraphQLContractLaunchDiffTool>
 </PropertyGroup>
@@ -60,13 +61,13 @@ dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj -c Releas
 
 ### When a schema change is additive (non-breaking)
 
-1. `Checked_in_schema_matches_executable_schema` fails and writes `tests/GraphQL.ContractTests/Schemas/approved-api.received.graphql` (auto-opening your local diff tool via `DiffEngine`).
+1. `Checked_in_schema_matches_executable_schema` fails and writes `samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.received.graphql` (auto-opening your local diff tool via `DiffEngine`).
 2. Review the diff and accept `approved-api.received.graphql` over `approved-api.graphql`.
 3. Rerun `dotnet test` — the stale `.received.graphql` file is deleted automatically.
 
 ### When a schema change is intentionally breaking
 
-1. `Executable_HotChocolate_schema_has_no_unapproved_breaking_changes` fails and writes `tests/GraphQL.ContractTests/Approvals/approved-breaking.received.json` alongside `approved-breaking.json` (auto-opening your local diff tool locally; disabled automatically on CI).
+1. `Executable_HotChocolate_schema_has_no_unapproved_breaking_changes` fails and writes `samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.received.json` alongside `approved-breaking.json` (auto-opening your local diff tool locally; disabled automatically on CI).
 2. The received file merges your existing approvals with the new unapproved breaking change(s), pre-populated with `fingerprint`, `type`, `path`, `message`, UTC `approvedAt`, and a placeholder `"reason": "TODO: explain why this breaking change is acceptable"`.
 3. Replace each `TODO:` reason with a real justification (empty or `TODO:` reasons are rejected so blindly copying the file still fails).
 4. Accept `approved-breaking.received.json` over `approved-breaking.json` and `approved-api.received.graphql` over `approved-api.graphql`.
