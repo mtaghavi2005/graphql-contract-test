@@ -14,8 +14,24 @@ Two separate tests enforce two clear invariants:
 
 ## Local development (Verify-style workflow)
 
-Requirements: .NET 10 SDK, Docker Engine (Docker Desktop / Colima / OrbStack), and a Git checkout with `origin/main`.
-If `origin/main` is missing or stale, refresh it:
+Requirements: .NET 10 SDK, Docker Engine (Docker Desktop / Colima / OrbStack), and a Git checkout with your remote default branch (`origin/main` or `origin/master`).
+
+All contract settings are resolved in order:
+1. `GraphQL.ContractTests/appsettings.json` (`GraphQLContract:<Key>`)
+2. `.csproj` MSBuild properties (`<GraphQLContract*>`, forwarded via `AssemblyMetadata`)
+3. `GRAPHQL_CONTRACT_*` environment variables
+4. Built-in defaults (e.g. `BaseRef` auto-detects `refs/remotes/origin/HEAD` → `origin/main` → `origin/master`; `LaunchDiffTool` defaults to `true`)
+
+Example `.csproj` configuration:
+
+```xml
+<PropertyGroup>
+  <GraphQLContractBaseRef>refs/remotes/origin/master</GraphQLContractBaseRef>
+  <GraphQLContractLaunchDiffTool>false</GraphQLContractLaunchDiffTool>
+</PropertyGroup>
+```
+
+If the remote ref is missing or stale, refresh it (substitute `master` if your repo uses `master`):
 
 ```bash
 git fetch origin +refs/heads/main:refs/remotes/origin/main
@@ -41,7 +57,7 @@ dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj
 4. Accept `approved-breaking.received.json` over `approved-breaking.json` and `approved-api.received.graphql` over `approved-api.graphql`.
 5. Rerun `dotnet test` — both `.received.*` files are deleted automatically. Commit both updated files in your PR for review.
 
-To disable auto-launching local diff tools, set `DiffEngine_Disabled=true`.
+To disable auto-launching local diff tools, set `"LaunchDiffTool": false` in `appsettings.json`, `<GraphQLContractLaunchDiffTool>false</GraphQLContractLaunchDiffTool>` in `.csproj`, or `GRAPHQL_CONTRACT_LAUNCH_DIFF_TOOL=false` (or `DiffEngine_Disabled=true`).
 
 ### How the baseline advances
 

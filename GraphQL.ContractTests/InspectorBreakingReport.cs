@@ -28,7 +28,7 @@ public static class InspectorBreakingReport
         if (File.Exists(report))
             File.Delete(report);
 
-        var container = new ContainerBuilder(InspectorRunner.Image)
+        var container = new ContainerBuilder(InspectorRunner.DefaultImage)
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
             .WithBindMount(schemas, "/schemas", AccessMode.ReadOnly)

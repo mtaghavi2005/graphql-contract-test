@@ -75,7 +75,7 @@ public sealed class SchemaContractTests
             }
         }
 
-        var container = new ContainerBuilder(InspectorRunner.Image)
+        var container = new ContainerBuilder(InspectorRunner.DefaultImage)
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
             .WithBindMount(SchemaDirectory, "/schemas", AccessMode.ReadOnly)

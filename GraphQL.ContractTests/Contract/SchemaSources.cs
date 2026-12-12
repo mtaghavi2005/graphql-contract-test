@@ -2,18 +2,22 @@ namespace GraphQL.ContractTests.Contract;
 
 public static class SchemaSources
 {
-    public const string MainReference = "refs/remotes/origin/main";
+    private static readonly string[] DefaultCandidateRefs =
+    [
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/master"
+    ];
 
-    public static async Task<string> ExportCurrentAsync(string root)
+    public static async Task<string> ExportCurrentAsync(GraphQLContractSettings settings)
     {
-        var output = ContractPaths.CurrentSchema(root);
+        var output = settings.ResolveCurrentSchemaFullPath();
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         if (File.Exists(output))
             File.Delete(output);
 
         await ExternalProcess.ExecuteAsync(
-            "dotnet", root,
-            "run", "--project", Path.Combine(root, "GraphQL.SampleApi", "GraphQL.SampleApi.csproj"),
+            "dotnet", settings.RepositoryRoot,
+            "run", "--project", settings.ResolveApiProjectFullPath(),
             "--no-launch-profile", "--", "schema", "export", "--output", output);
 
         if (!File.Exists(output) || new FileInfo(output).Length == 0)
@@ -22,23 +26,55 @@ public static class SchemaSources
         return output;
     }
 
-    // Always use the remote-tracking main ref, NOT the editable working-tree snapshot.
-    // CI must fetch origin/main explicitly. A missing ref fails closed.
-    public static async Task<string> ReadMainReferenceAsync(string root)
+    /// <summary>
+    /// Resolves the remote-tracking baseline ref in order:
+    /// 1. <see cref="GraphQLContractSettings.BaseRef"/> (loaded from appsettings.json, then GRAPHQL_CONTRACT_BASE_REF)
+    /// 2. <c>refs/remotes/origin/HEAD</c> (remote default branch, e.g. main or master)
+    /// 3. First existing ref among <c>refs/remotes/origin/main</c>, <c>refs/remotes/origin/master</c>
+    /// </summary>
+    public static async Task<string> ResolveBaseRefAsync(GraphQLContractSettings settings)
     {
+        if (!string.IsNullOrWhiteSpace(settings.BaseRef))
+            return settings.BaseRef.Trim();
+
+        var originHead = await TryExecuteGitAsync(
+            settings.RepositoryRoot, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD");
+        if (!string.IsNullOrWhiteSpace(originHead))
+            return originHead.Trim();
+
+        foreach (var candidate in DefaultCandidateRefs)
+        {
+            if (await TryExecuteGitAsync(settings.RepositoryRoot, "rev-parse", "--verify", "--quiet", candidate) is not null)
+                return candidate;
+        }
+
+        throw new InvalidOperationException(
+            $"Cannot resolve a baseline Git ref. Configure {GraphQLContractSettings.SectionName}:BaseRef in appsettings.json, " +
+            $"set {GraphQLContractSettings.BaseRefEnvironmentVariable} (e.g. refs/remotes/origin/main or refs/remotes/origin/master), " +
+            "or fetch the remote default branch before running contract tests. " +
+            "No fallback to a feature-branch schema is allowed.");
+    }
+
+    // Always use a Git baseline ref (main/master/configured), NOT the editable working-tree snapshot.
+    // CI must fetch the target branch explicitly. A missing ref fails closed.
+    public static async Task<string> ReadBaselineReferenceAsync(GraphQLContractSettings settings)
+    {
+        var resolvedRef = await ResolveBaseRefAsync(settings);
+        var gitPath = settings.ResolveApprovedSchemaGitPath();
         try
         {
             var schema = await ExternalProcess.ExecuteAsync(
-                "git", root, "show", $"{MainReference}:{ContractPaths.ReferencePath}");
+                "git", settings.RepositoryRoot, "show", $"{resolvedRef}:{gitPath}");
             if (string.IsNullOrWhiteSpace(schema))
-                throw new InvalidOperationException("The main-branch schema reference is empty.");
+                throw new InvalidOperationException($"The baseline schema reference at '{resolvedRef}:{gitPath}' is empty.");
             return schema;
         }
         catch (InvalidOperationException exception)
         {
             throw new InvalidOperationException(
-                "Cannot read the approved schema from origin/main. Fetch origin/main before running " +
-                "contract tests (git fetch origin +refs/heads/main:refs/remotes/origin/main). " +
+                $"Cannot read the approved schema from '{resolvedRef}:{gitPath}'. Fetch the target branch before running " +
+                $"contract tests, or configure {GraphQLContractSettings.SectionName}:BaseRef in appsettings.json / " +
+                $"{GraphQLContractSettings.BaseRefEnvironmentVariable}. " +
                 "No fallback to a feature-branch schema is allowed.", exception);
         }
     }
@@ -50,5 +86,17 @@ public static class SchemaSources
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var normalized = content.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
         await File.WriteAllTextAsync(path, normalized, ContractJson.Utf8NoBom);
+    }
+
+    private static async Task<string?> TryExecuteGitAsync(string root, params string[] arguments)
+    {
+        try
+        {
+            return await ExternalProcess.ExecuteAsync("git", root, arguments);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

@@ -16,32 +16,33 @@ public sealed record SchemaSyncResult(
 public static class ContractWorkflow
 {
     public static async Task<BreakingCheckResult> CheckBreakingChangesAsync(
-        string root, bool exportCurrent = true)
+        GraphQLContractSettings settings, bool exportCurrent = true)
     {
-        var artifacts = ContractPaths.Artifacts(root);
+        var artifacts = settings.ResolveArtifactsFullPath();
         Directory.CreateDirectory(artifacts);
 
-        var receivedPath = ContractPaths.ReceivedBreaking(root);
-        var approvedPath = ContractPaths.ApprovedBreaking(root);
+        var receivedPath = settings.ResolveReceivedBreakingFullPath();
+        var approvedPath = settings.ResolveApprovedBreakingFullPath();
 
         // Delete stale received file even if a subsequent Git/export/Inspector step fails.
         if (File.Exists(receivedPath))
             File.Delete(receivedPath);
 
         var current = exportCurrent
-            ? await SchemaSources.ExportCurrentAsync(root)
-            : ContractPaths.CurrentSchema(root);
+            ? await SchemaSources.ExportCurrentAsync(settings)
+            : settings.ResolveCurrentSchemaFullPath();
 
         if (!File.Exists(current))
             throw new FileNotFoundException("Current schema has not been generated.", current);
 
-        var baseline = Path.Combine(artifacts, "main-reference.graphql");
-        await SchemaSources.WriteNormalizedLfAsync(baseline, await SchemaSources.ReadMainReferenceAsync(root));
+        var baseline = Path.Combine(artifacts, "baseline-reference.graphql");
+        await SchemaSources.WriteNormalizedLfAsync(
+            baseline, await SchemaSources.ReadBaselineReferenceAsync(settings));
 
         var changes = await InspectorRunner.FindBreakingChangesAsync(
-            baseline, current, ContractPaths.InspectorCallback(root), artifacts);
+            baseline, current, artifacts, settings.InspectorImage);
 
-        var approvals = BreakingApprovalStore.Load(root);
+        var approvals = BreakingApprovalStore.Load(settings);
         var unapproved = BreakingApprovalStore.NotApproved(changes, approvals);
 
         if (unapproved.Count > 0)
@@ -51,44 +52,47 @@ public static class ContractWorkflow
             Directory.CreateDirectory(Path.GetDirectoryName(receivedPath)!);
             await File.WriteAllTextAsync(
                 receivedPath, BreakingApprovalStore.Serialize(receivedDocument), ContractJson.Utf8NoBom);
-            await TryLaunchDiffAsync(receivedPath, approvedPath);
+            await TryLaunchDiffAsync(settings, receivedPath, approvedPath);
         }
 
         return new BreakingCheckResult(
             current, changes, unapproved, unapproved.Count > 0 ? receivedPath : null);
     }
 
-    public static async Task<SchemaSyncResult> CheckSchemaSyncAsync(string root, string currentSchemaPath)
+    public static async Task<SchemaSyncResult> CheckSchemaSyncAsync(
+        GraphQLContractSettings settings, string? currentSchemaPath = null)
     {
-        var approvedPath = ContractPaths.ApprovedSchema(root);
-        var receivedPath = ContractPaths.ReceivedSchema(root);
+        var current = currentSchemaPath ?? settings.ResolveCurrentSchemaFullPath();
+        var approvedPath = settings.ResolveApprovedSchemaFullPath();
+        var receivedPath = settings.ResolveReceivedSchemaFullPath();
 
         if (File.Exists(receivedPath))
             File.Delete(receivedPath);
 
-        if (IsSnapshotInSync(root, currentSchemaPath))
+        if (IsSnapshotInSync(settings, current))
             return new SchemaSyncResult(true, approvedPath, null);
 
-        var currentContent = await File.ReadAllTextAsync(currentSchemaPath);
+        var currentContent = await File.ReadAllTextAsync(current);
         await SchemaSources.WriteNormalizedLfAsync(receivedPath, currentContent);
-        await TryLaunchDiffAsync(receivedPath, approvedPath);
-
+        await TryLaunchDiffAsync(settings, receivedPath, approvedPath);
         return new SchemaSyncResult(false, approvedPath, receivedPath);
     }
 
-    public static bool IsSnapshotInSync(string root, string currentSchemaPath)
+    public static bool IsSnapshotInSync(GraphQLContractSettings settings, string? currentSchemaPath = null)
     {
-        var approvedPath = ContractPaths.ApprovedSchema(root);
-        if (!File.Exists(approvedPath) || !File.Exists(currentSchemaPath))
+        var approvedPath = settings.ResolveApprovedSchemaFullPath();
+        var current = currentSchemaPath ?? settings.ResolveCurrentSchemaFullPath();
+        if (!File.Exists(approvedPath) || !File.Exists(current))
             return false;
 
         return SchemaSources.Normalize(File.ReadAllText(approvedPath)) ==
-               SchemaSources.Normalize(File.ReadAllText(currentSchemaPath));
+               SchemaSources.Normalize(File.ReadAllText(current));
     }
 
-    private static async Task TryLaunchDiffAsync(string receivedPath, string verifiedPath)
+    private static async Task TryLaunchDiffAsync(
+        GraphQLContractSettings settings, string receivedPath, string verifiedPath)
     {
-        if (DiffRunner.Disabled || BuildServerDetector.Detected)
+        if (!settings.LaunchDiffTool || DiffRunner.Disabled || BuildServerDetector.Detected)
             return;
 
         try

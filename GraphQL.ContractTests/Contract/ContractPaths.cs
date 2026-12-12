@@ -2,38 +2,32 @@ namespace GraphQL.ContractTests.Contract;
 
 public static class ContractPaths
 {
-    public const string ReferencePath = "GraphQL.ContractTests/Schemas/approved-api.graphql";
-
+    /// <summary>
+    /// Walks upward from <paramref name="start"/> until it finds a Git repository root
+    /// (<c>.git</c> directory or worktree/submodule <c>.git</c> file).
+    /// </summary>
     public static string FindRepositoryRoot(string start)
     {
         for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "GraphQL.SampleApi", "GraphQL.SampleApi.csproj")) &&
-                File.Exists(Path.Combine(directory.FullName, "GraphQL.ContractTests", "GraphQL.ContractTests.csproj")))
+            var gitPath = Path.Combine(directory.FullName, ".git");
+            if (Directory.Exists(gitPath) || File.Exists(gitPath))
                 return directory.FullName;
         }
 
-        throw new DirectoryNotFoundException("Cannot locate the repository containing the GraphQL sample and contract tests.");
+        throw new DirectoryNotFoundException(
+            $"Cannot locate a Git repository root starting from '{start}'.");
     }
 
-    public static string Artifacts(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "bin", "contract-artifacts"));
-
-    public static string CurrentSchema(string root) =>
-        Path.Combine(Artifacts(root), "current-api.graphql");
-
-    public static string ApprovedSchema(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "Schemas", "approved-api.graphql"));
-
-    public static string ReceivedSchema(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "Schemas", "approved-api.received.graphql"));
-
-    public static string ApprovedBreaking(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "Approvals", "approved-breaking.json"));
-
-    public static string ReceivedBreaking(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "Approvals", "approved-breaking.received.json"));
-
-    public static string InspectorCallback(string root) =>
-        Path.GetFullPath(Path.Combine(root, "GraphQL.ContractTests", "Inspector", "structured-breaking.cjs"));
+    /// <summary>
+    /// Derives the Verify-style received file path from a verified file path
+    /// (e.g. <c>approved-api.graphql</c> -&gt; <c>approved-api.received.graphql</c>).
+    /// </summary>
+    public static string ToReceivedPath(string verifiedPath)
+    {
+        var directory = Path.GetDirectoryName(verifiedPath) ?? "";
+        var name = Path.GetFileNameWithoutExtension(verifiedPath);
+        var extension = Path.GetExtension(verifiedPath);
+        return Path.Combine(directory, $"{name}.received{extension}");
+    }
 }

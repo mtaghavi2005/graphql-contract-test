@@ -101,15 +101,20 @@ public sealed class ApprovalWorkflowTests
         var tempRoot = Path.Combine(Path.GetTempPath(), $"sync-{Guid.NewGuid():N}");
         try
         {
-            var approved = ContractPaths.ApprovedSchema(tempRoot);
+            var settings = new GraphQLContractSettings
+            {
+                RepositoryRoot = tempRoot,
+                ApprovedSchemaPath = "Schemas/approved-api.graphql"
+            };
+            var approved = settings.ResolveApprovedSchemaFullPath();
             var current = Path.Combine(tempRoot, "current.graphql");
             Directory.CreateDirectory(Path.GetDirectoryName(approved)!);
 
             File.WriteAllText(current, "type Query {\n  hello: String!\n}\n", ContractJson.Utf8NoBom);
-            Assert.IsFalse(ContractWorkflow.IsSnapshotInSync(tempRoot, current));
+            Assert.IsFalse(ContractWorkflow.IsSnapshotInSync(settings, current));
 
             File.WriteAllText(approved, "type Query {\r\n  hello: String!\r\n}\r\n", ContractJson.Utf8NoBom);
-            Assert.IsTrue(ContractWorkflow.IsSnapshotInSync(tempRoot, current));
+            Assert.IsTrue(ContractWorkflow.IsSnapshotInSync(settings, current));
         }
         finally
         {
@@ -119,16 +124,81 @@ public sealed class ApprovalWorkflowTests
     }
 
     [TestMethod]
+    public async Task Settings_prefer_appsettings_then_csproj_metadata_then_env_var_then_defaults()
+    {
+        var repoRoot = ContractPaths.FindRepositoryRoot(AppContext.BaseDirectory);
+        var tempConfigDir = Path.Combine(Path.GetTempPath(), $"settings-{Guid.NewGuid():N}");
+        var prevBaseRef = Environment.GetEnvironmentVariable(GraphQLContractSettings.BaseRefEnvironmentVariable);
+        var prevDiff = Environment.GetEnvironmentVariable(GraphQLContractSettings.LaunchDiffToolEnvironmentVariable);
+        try
+        {
+            Directory.CreateDirectory(tempConfigDir);
+            var appSettingsPath = Path.Combine(tempConfigDir, "appsettings.json");
+            var csprojMetadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["BaseRef"] = "refs/remotes/origin/from-csproj",
+                ["LaunchDiffTool"] = "false",
+                ["ApiProjectPath"] = "Api/FromCsproj.csproj"
+            };
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.BaseRefEnvironmentVariable, "refs/remotes/origin/from-env");
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.LaunchDiffToolEnvironmentVariable, "true");
+
+            // 1. appsettings.json wins over .csproj metadata and env var.
+            File.WriteAllText(appSettingsPath, """
+                {
+                  "GraphQLContract": {
+                    "ApiProjectPath": "Api/MyApi.csproj",
+                    "ApprovedSchemaPath": "Tests/approved.graphql",
+                    "ApprovedBreakingPath": "Tests/approved-breaking.json",
+                    "BaseRef": "refs/remotes/origin/master",
+                    "LaunchDiffTool": true
+                  }
+                }
+                """, ContractJson.Utf8NoBom);
+            var fromFile = GraphQLContractSettings.LoadCore(tempConfigDir, repoRoot, csprojMetadata);
+            Assert.AreEqual("refs/remotes/origin/master", await SchemaSources.ResolveBaseRefAsync(fromFile));
+            Assert.IsTrue(fromFile.LaunchDiffTool);
+            Assert.AreEqual("Api/MyApi.csproj", fromFile.ApiProjectPath);
+
+            // 2. Missing/empty appsettings values fall through to .csproj metadata (over env var).
+            File.WriteAllText(appSettingsPath, """{"GraphQLContract":{"BaseRef":""}}""", ContractJson.Utf8NoBom);
+            var fromCsproj = GraphQLContractSettings.LoadCore(tempConfigDir, repoRoot, csprojMetadata);
+            Assert.AreEqual("refs/remotes/origin/from-csproj", await SchemaSources.ResolveBaseRefAsync(fromCsproj));
+            Assert.IsFalse(fromCsproj.LaunchDiffTool);
+            Assert.AreEqual("Api/FromCsproj.csproj", fromCsproj.ApiProjectPath);
+
+            // 3. Empty appsettings + no .csproj metadata falls through to env var.
+            var emptyMetadata = new Dictionary<string, string>();
+            var fromEnv = GraphQLContractSettings.LoadCore(tempConfigDir, repoRoot, emptyMetadata);
+            Assert.AreEqual("refs/remotes/origin/from-env", await SchemaSources.ResolveBaseRefAsync(fromEnv));
+            Assert.IsTrue(fromEnv.LaunchDiffTool);
+
+            // 4. Unset env var falls through to Git default (origin/main in this repo) and LaunchDiffTool = true.
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.BaseRefEnvironmentVariable, null);
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.LaunchDiffToolEnvironmentVariable, null);
+            var fromDefaults = GraphQLContractSettings.LoadCore(tempConfigDir, repoRoot, emptyMetadata);
+            Assert.AreEqual("refs/remotes/origin/main", await SchemaSources.ResolveBaseRefAsync(fromDefaults));
+            Assert.IsTrue(fromDefaults.LaunchDiffTool);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.BaseRefEnvironmentVariable, prevBaseRef);
+            Environment.SetEnvironmentVariable(GraphQLContractSettings.LaunchDiffToolEnvironmentVariable, prevDiff);
+            if (Directory.Exists(tempConfigDir))
+                Directory.Delete(tempConfigDir, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task Inspector_detects_removed_field_using_structured_metadata()
     {
-        var root = ContractPaths.FindRepositoryRoot(AppContext.BaseDirectory);
         var schemas = SchemaContractTests.SchemaDirectory;
-        var artifacts = Path.Combine(ContractPaths.Artifacts(root), "fixture-breaking");
+        var artifacts = Path.Combine(AppContext.BaseDirectory, "contract-artifacts", "fixture-breaking");
 
         var changes = await InspectorRunner.FindBreakingChangesAsync(
             Path.Combine(schemas, "approved.graphql"),
             Path.Combine(schemas, "breaking.graphql"),
-            ContractPaths.InspectorCallback(root), artifacts);
+            artifacts);
 
         Assert.IsTrue(changes.Any(x => x.Path.Contains("User.name", StringComparison.Ordinal)));
         Assert.IsTrue(changes.All(x => BreakingApprovalStore.IsValidFingerprint(x.Fingerprint)));
@@ -137,14 +207,13 @@ public sealed class ApprovalWorkflowTests
     [TestMethod]
     public async Task Inspector_accepts_additive_changes_without_breaking_changes()
     {
-        var root = ContractPaths.FindRepositoryRoot(AppContext.BaseDirectory);
         var schemas = SchemaContractTests.SchemaDirectory;
-        var artifacts = Path.Combine(ContractPaths.Artifacts(root), "fixture-additive");
+        var artifacts = Path.Combine(AppContext.BaseDirectory, "contract-artifacts", "fixture-additive");
 
         var changes = await InspectorRunner.FindBreakingChangesAsync(
             Path.Combine(schemas, "approved.graphql"),
             Path.Combine(schemas, "additive.graphql"),
-            ContractPaths.InspectorCallback(root), artifacts);
+            artifacts);
 
         Assert.AreEqual(0, changes.Count);
     }

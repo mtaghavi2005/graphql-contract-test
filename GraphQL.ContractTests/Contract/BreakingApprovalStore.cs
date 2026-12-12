@@ -23,8 +23,8 @@ public static class BreakingApprovalStore
     public const string TodoReasonPrefix = "TODO:";
     public const string DefaultTodoReason = "TODO: explain why this breaking change is acceptable";
 
-    public static ApprovalDocument Load(string root) =>
-        LoadFromFile(ContractPaths.ApprovedBreaking(root));
+    public static ApprovalDocument Load(GraphQLContractSettings settings) =>
+        LoadFromFile(settings.ResolveApprovedBreakingFullPath());
 
     public static ApprovalDocument LoadFromFile(string file)
     {
