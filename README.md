@@ -81,29 +81,6 @@ The copy of `approved-api.graphql` in a feature branch is a **candidate**. The c
 
 Approval history remains in Git; v1 does not expire an identical historical fingerprint after the `main` baseline advances.
 
-## Azure Pipelines
-
-Use built-in tasks on an agent with Docker:
-
-```yaml
-steps:
-  - checkout: self
-    fetchDepth: 0
-
-  - bash: |
-      git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-    displayName: Fetch reference schema
-
-  - task: UseDotNet@2
-    inputs:
-      version: '10.0.x'
-
-  - task: DotNetCoreCLI@2
-    inputs:
-      command: test
-      projects: 'GraphQL.ContractTest.slnx'
-```
-
 ## Useful links
 
 - [GraphQL Inspector diff](https://the-guild.dev/graphql/inspector/docs/commands/diff)
