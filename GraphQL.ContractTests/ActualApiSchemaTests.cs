@@ -50,9 +50,11 @@ public sealed class ActualApiSchemaTests
         {
             Assert.Fail(
                 $"The Git-tracked schema does not match the executable Hot Chocolate schema.{Environment.NewLine}" +
+                $"Changes:{Environment.NewLine}{sync.DiffSummary}{Environment.NewLine}{Environment.NewLine}" +
                 $"Received: {sync.ReceivedPath}{Environment.NewLine}" +
                 $"Verified: {sync.ApprovedPath}{Environment.NewLine}{Environment.NewLine}" +
-                "Review the SDL diff, accept the received file over the verified file, and rerun dotnet test.");
+                "Hint: Review the SDL diff above (or in your diff tool), copy/accept the received file over " +
+                "the verified file to update the next baseline, and rerun dotnet test.");
         }
     }
 }

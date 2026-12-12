@@ -42,16 +42,26 @@ public static class BreakingApprovalStore
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.ApprovedBreakingChanges)
         {
-            if (entry is null ||
-                !IsValidFingerprint(entry.Fingerprint) ||
-                string.IsNullOrWhiteSpace(entry.Reason) ||
-                entry.Reason.TrimStart().StartsWith(TodoReasonPrefix, StringComparison.OrdinalIgnoreCase) ||
-                entry.ApprovedAt == default ||
-                !seen.Add(entry.Fingerprint))
-            {
+            if (entry is null || !IsValidFingerprint(entry.Fingerprint))
                 throw new InvalidDataException(
-                    "Invalid, placeholder, or duplicated breaking approval: " + (entry?.Fingerprint ?? "<null>"));
+                    $"Invalid fingerprint '{entry?.Fingerprint ?? "<null>"}' in '{file}'. Expected lowercase 'sha256:<64 hex chars>'.");
+
+            if (!seen.Add(entry.Fingerprint))
+                throw new InvalidDataException(
+                    $"Duplicate breaking approval fingerprint '{entry.Fingerprint}' in '{file}'.");
+
+            if (string.IsNullOrWhiteSpace(entry.Reason) ||
+                entry.Reason.TrimStart().StartsWith(TodoReasonPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var target = string.IsNullOrWhiteSpace(entry.Path) ? entry.Fingerprint : $"{entry.Path} ({entry.Fingerprint})";
+                throw new InvalidDataException(
+                    $"Breaking approval for {target} requires a real 'reason' in '{file}'. " +
+                    "Replace the blank or 'TODO:' placeholder with why this breaking change is acceptable.");
             }
+
+            if (entry.ApprovedAt == default)
+                throw new InvalidDataException(
+                    $"Breaking approval '{entry.Fingerprint}' in '{file}' is missing a valid UTC 'approvedAt' timestamp.");
         }
 
         return document;

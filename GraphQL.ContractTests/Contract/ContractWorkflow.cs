@@ -11,7 +11,8 @@ public sealed record BreakingCheckResult(
 public sealed record SchemaSyncResult(
     bool InSync,
     string ApprovedPath,
-    string? ReceivedPath);
+    string? ReceivedPath,
+    string? DiffSummary = null);
 
 public static class ContractWorkflow
 {
@@ -73,9 +74,13 @@ public static class ContractWorkflow
             return new SchemaSyncResult(true, approvedPath, null);
 
         var currentContent = await File.ReadAllTextAsync(current);
+        var approvedContent = File.Exists(approvedPath)
+            ? await File.ReadAllTextAsync(approvedPath)
+            : null;
         await SchemaSources.WriteNormalizedLfAsync(receivedPath, currentContent);
         await TryLaunchDiffAsync(settings, receivedPath, approvedPath);
-        return new SchemaSyncResult(false, approvedPath, receivedPath);
+
+        return new SchemaSyncResult(false, approvedPath, receivedPath, FormatSchemaDiff(approvedContent, currentContent));
     }
 
     public static bool IsSnapshotInSync(GraphQLContractSettings settings, string? currentSchemaPath = null)
@@ -87,6 +92,34 @@ public static class ContractWorkflow
 
         return SchemaSources.Normalize(File.ReadAllText(approvedPath)) ==
                SchemaSources.Normalize(File.ReadAllText(current));
+    }
+
+    internal static string FormatSchemaDiff(string? approvedContent, string currentContent)
+    {
+        if (approvedContent is null)
+            return "  (verified schema file does not exist yet)";
+
+        var oldLines = SchemaSources.Normalize(approvedContent).Split('\n');
+        var newLines = SchemaSources.Normalize(currentContent).Split('\n');
+        var oldSet = new HashSet<string>(oldLines, StringComparer.Ordinal);
+        var newSet = new HashSet<string>(newLines, StringComparer.Ordinal);
+
+        var diffLines = new List<string>();
+        foreach (var line in oldLines)
+        {
+            if (!newSet.Contains(line))
+                diffLines.Add("  - " + line);
+        }
+
+        foreach (var line in newLines)
+        {
+            if (!oldSet.Contains(line))
+                diffLines.Add("  + " + line);
+        }
+
+        return diffLines.Count > 0
+            ? string.Join(Environment.NewLine, diffLines)
+            : "  (line ordering or whitespace differs)";
     }
 
     private static async Task TryLaunchDiffAsync(
