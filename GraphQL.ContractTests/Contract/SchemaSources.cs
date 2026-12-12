@@ -1,4 +1,4 @@
-namespace GraphQL.ContractCore;
+namespace GraphQL.ContractTests.Contract;
 
 public static class SchemaSources
 {
@@ -44,4 +44,11 @@ public static class SchemaSources
     }
 
     public static string Normalize(string s) => s.Replace("\r\n", "\n").Trim();
+
+    public static async Task WriteNormalizedLfAsync(string path, string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var normalized = content.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+        await File.WriteAllTextAsync(path, normalized, ContractJson.Utf8NoBom);
+    }
 }

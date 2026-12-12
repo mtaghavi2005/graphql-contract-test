@@ -1,11 +1,12 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
+using GraphQL.ContractTests.Contract;
 
 namespace GraphQL.ContractTests;
 
 public static class InspectorBreakingReport
 {
-    public static async Task<string?> GenerateAsync(string candidate, string baseline = "baseline-api")
+    public static async Task<string?> GenerateAsync(string candidate, string baseline = "approved")
     {
         var schemas = SchemaContractTests.SchemaDirectory;
         var scripts = Path.Combine(AppContext.BaseDirectory, "Inspector");
@@ -27,7 +28,7 @@ public static class InspectorBreakingReport
         if (File.Exists(report))
             File.Delete(report);
 
-        var container = new ContainerBuilder("kamilkisiela/graphql-inspector:latest")
+        var container = new ContainerBuilder(InspectorRunner.Image)
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
             .WithBindMount(schemas, "/schemas", AccessMode.ReadOnly)

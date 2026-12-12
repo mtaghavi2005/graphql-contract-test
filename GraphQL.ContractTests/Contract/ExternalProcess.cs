@@ -1,6 +1,7 @@
 using System.Diagnostics;
+using System.Text;
 
-namespace GraphQL.ContractCore;
+namespace GraphQL.ContractTests.Contract;
 
 internal static class ExternalProcess
 {
@@ -12,6 +13,8 @@ internal static class ExternalProcess
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
             CreateNoWindow = true,
         };

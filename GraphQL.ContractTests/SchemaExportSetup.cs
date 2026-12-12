@@ -1,4 +1,4 @@
-using GraphQL.ContractCore;
+using GraphQL.ContractTests.Contract;
 
 namespace GraphQL.ContractTests;
 

@@ -7,12 +7,12 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DiffEngine" Version="21.2.2" />
     <PackageReference Include="MSTest" Version="4.5.3" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Testcontainers" Version="4.17.0" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../GraphQL.ContractCore/GraphQL.ContractCore.csproj" />
     <None Include="Schemas/**/*.graphql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Inspector/*.cjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

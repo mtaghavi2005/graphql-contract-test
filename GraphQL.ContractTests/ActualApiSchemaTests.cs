@@ -1,4 +1,4 @@
-using GraphQL.ContractCore;
+using GraphQL.ContractTests.Contract;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace GraphQL.ContractTests;
@@ -24,22 +24,35 @@ public sealed class ActualApiSchemaTests
     public async Task Executable_HotChocolate_schema_has_no_unapproved_breaking_changes()
     {
         // Reads the reference schema from origin/main via 'git show', never from this branch.
-        var result = await ContractWorkflow.CheckAsync(Root, exportCurrent: false);
+        var result = await ContractWorkflow.CheckBreakingChangesAsync(Root, exportCurrent: false);
         if (result.UnapprovedChanges.Count != 0)
         {
-            Assert.Fail($"{result.UnapprovedChanges.Count} unapproved breaking GraphQL change(s). " +
-                        $"Review {result.ReceivedReportPath}, approve specific fingerprints, then rerun dotnet test.\n" +
-                        await File.ReadAllTextAsync(result.ReceivedReportPath!));
+            var summary = string.Join(Environment.NewLine,
+                result.UnapprovedChanges.Select(c => $"  - {c.Fingerprint}  {c.Path}: {c.Message}"));
+
+            Assert.Fail(
+                $"{result.UnapprovedChanges.Count} unapproved breaking GraphQL change(s):{Environment.NewLine}" +
+                $"{summary}{Environment.NewLine}{Environment.NewLine}" +
+                $"Received: {result.ReceivedApprovalPath}{Environment.NewLine}" +
+                $"Verified: {ContractPaths.ApprovedBreaking(Root)}{Environment.NewLine}{Environment.NewLine}" +
+                "To approve intentionally, replace each 'TODO:' reason in the received file, " +
+                "accept it over the verified file (e.g. via your IDE diff tool), and rerun dotnet test.");
         }
     }
 
     [TestMethod]
-    public void Checked_in_schema_matches_executable_schema()
+    public async Task Checked_in_schema_matches_executable_schema()
     {
         // Separate synchronization invariant: the next main baseline must reflect the code.
-        // The compatibility test above STILL fails only for unapproved breaking changes.
-        Assert.IsTrue(ContractWorkflow.IsSnapshotInSync(Root, ContractPaths.CurrentSchema(Root)),
-            "The Git-tracked approved-api.graphql is outdated. After compatibility checks pass, " +
-            "run: dotnet run --project GraphQL.SchemaApproval -- update-schema and commit the SDL diff.");
+        // The compatibility test above STILL compares against origin/main.
+        var sync = await ContractWorkflow.CheckSchemaSyncAsync(Root, ContractPaths.CurrentSchema(Root));
+        if (!sync.InSync)
+        {
+            Assert.Fail(
+                $"The Git-tracked schema does not match the executable Hot Chocolate schema.{Environment.NewLine}" +
+                $"Received: {sync.ReceivedPath}{Environment.NewLine}" +
+                $"Verified: {sync.ApprovedPath}{Environment.NewLine}{Environment.NewLine}" +
+                "Review the SDL diff, accept the received file over the verified file, and rerun dotnet test.");
+        }
     }
 }

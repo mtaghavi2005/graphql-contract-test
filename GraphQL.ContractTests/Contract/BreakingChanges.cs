@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace GraphQL.ContractCore;
+namespace GraphQL.ContractTests.Contract;
 
 public sealed class BreakingChange
 {
@@ -66,6 +66,8 @@ public static class BreakingFingerprint
 
 public static class ContractJson
 {
+    public static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,

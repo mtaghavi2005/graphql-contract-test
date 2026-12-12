@@ -1,6 +1,7 @@
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
+using GraphQL.ContractTests.Contract;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace GraphQL.ContractTests;
@@ -74,7 +75,7 @@ public sealed class SchemaContractTests
             }
         }
 
-        var container = new ContainerBuilder("kamilkisiela/graphql-inspector:latest")
+        var container = new ContainerBuilder(InspectorRunner.Image)
             .WithEntrypoint("/bin/sh")
             .WithCommand("-c", "sleep 600")
             .WithBindMount(SchemaDirectory, "/schemas", AccessMode.ReadOnly)
