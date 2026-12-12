@@ -26,13 +26,13 @@ jobs:
     timeout-minutes: 18
     steps:
       - name: Checkout with Git history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Fetch approved main reference
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Check Docker
@@ -49,7 +49,7 @@ jobs:
         run: .github/scripts/smoke-approval.ps1
       - name: Upload unapproved breaking changes
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: graphql-unapproved-breaking-changes
           path: samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.received.json

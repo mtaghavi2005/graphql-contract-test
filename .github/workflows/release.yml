@@ -30,7 +30,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Determine version
         id: version
@@ -45,7 +45,7 @@ jobs:
           echo "Publishing GraphQL.ContractTesting v${VERSION}"
 
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
 
@@ -58,7 +58,7 @@ jobs:
           unzip -l "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" | grep -q "buildTransitive/GraphQL.ContractTesting.targets"
 
       - name: Upload NuGet package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: graphql-contract-testing-nupkg
           path: artifacts/nupkg/

@@ -15,9 +15,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Restore
@@ -39,9 +39,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Pack GraphQL.ContractTesting
@@ -49,7 +49,7 @@ jobs:
           dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj -c Release -o artifacts/nupkg
           unzip -l artifacts/nupkg/GraphQL.ContractTesting.*.nupkg | grep -q "buildTransitive/GraphQL.ContractTesting.targets"
       - name: Upload NuGet package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: graphql-contract-testing-nupkg
           path: artifacts/nupkg/
