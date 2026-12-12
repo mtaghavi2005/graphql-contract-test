@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 internal static class ExternalProcess
 {

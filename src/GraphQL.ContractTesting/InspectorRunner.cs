@@ -2,7 +2,7 @@ using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public static class InspectorRunner
 {

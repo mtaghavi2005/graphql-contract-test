@@ -1,4 +1,4 @@
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public static class ContractPaths
 {

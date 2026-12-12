@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/GraphQL.SampleApi/GraphQL.SampleApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GraphQL.ContractTests/GraphQL.ContractTests.csproj" />
+  </Folder>
+</Solution>

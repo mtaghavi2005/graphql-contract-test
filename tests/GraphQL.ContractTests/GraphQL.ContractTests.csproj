@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GraphQL.ContractTesting\GraphQL.ContractTesting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures/**/*.graphql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Dogfood the NuGet buildTransitive targets locally when referencing via ProjectReference -->
+  <Import Project="..\..\src\GraphQL.ContractTesting\buildTransitive\GraphQL.ContractTesting.targets" />
+</Project>

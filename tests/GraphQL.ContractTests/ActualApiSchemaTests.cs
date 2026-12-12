@@ -1,4 +1,4 @@
-using GraphQL.ContractTests.Contract;
+using GraphQL.ContractTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace GraphQL.ContractTests;

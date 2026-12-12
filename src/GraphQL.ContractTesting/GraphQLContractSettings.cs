@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 /// <summary>
 /// Project-agnostic settings for GraphQL contract verification.

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using GraphQL.ContractTests.Contract;
+using GraphQL.ContractTesting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace GraphQL.ContractTests;
@@ -192,7 +192,7 @@ public sealed class ApprovalWorkflowTests
     [TestMethod]
     public async Task Inspector_detects_removed_field_using_structured_metadata()
     {
-        var schemas = SchemaContractTests.SchemaDirectory;
+        var schemas = SchemaContractTests.FixturesDirectory;
         var artifacts = Path.Combine(AppContext.BaseDirectory, "contract-artifacts", "fixture-breaking");
 
         var changes = await InspectorRunner.FindBreakingChangesAsync(
@@ -207,7 +207,7 @@ public sealed class ApprovalWorkflowTests
     [TestMethod]
     public async Task Inspector_accepts_additive_changes_without_breaking_changes()
     {
-        var schemas = SchemaContractTests.SchemaDirectory;
+        var schemas = SchemaContractTests.FixturesDirectory;
         var artifacts = Path.Combine(AppContext.BaseDirectory, "contract-artifacts", "fixture-additive");
 
         var changes = await InspectorRunner.FindBreakingChangesAsync(
@@ -216,5 +216,16 @@ public sealed class ApprovalWorkflowTests
             artifacts);
 
         Assert.AreEqual(0, changes.Count);
+    }
+
+    [TestMethod]
+    public void ParseRenamedPath_returns_previous_path_for_moved_schema()
+    {
+        var diff = "R100\0GraphQL.ContractTests/Schemas/approved-api.graphql\0tests/GraphQL.ContractTests/Schemas/approved-api.graphql\0";
+        Assert.AreEqual(
+            "GraphQL.ContractTests/Schemas/approved-api.graphql",
+            SchemaSources.ParseRenamedPath(diff, "tests/GraphQL.ContractTests/Schemas/approved-api.graphql"));
+        Assert.IsNull(
+            SchemaSources.ParseRenamedPath(diff, "tests/GraphQL.ContractTests/Schemas/other.graphql"));
     }
 }

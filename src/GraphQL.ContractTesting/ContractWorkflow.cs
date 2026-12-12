@@ -1,6 +1,6 @@
 using DiffEngine;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public sealed record BreakingCheckResult(
     string CurrentSchemaPath,

@@ -26,9 +26,11 @@ jobs:
       - name: Check Docker
         run: docker info
       - name: Restore
-        run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
+        run: dotnet restore GraphQL.ContractTest.slnx
+      - name: Pack GraphQL.ContractTesting
+        run: dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj --no-restore -c Release -o artifacts/nupkg
       - name: Test
-        run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
+        run: dotnet test GraphQL.ContractTest.slnx --no-restore --logger "console;verbosity=normal"
       - name: End-to-end removal, approval, and baseline refresh (PR smoke test)
         if: github.event_name == 'pull_request'
         shell: pwsh
@@ -38,5 +40,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: graphql-unapproved-breaking-changes
-          path: GraphQL.ContractTests/Approvals/approved-breaking.received.json
+          path: tests/GraphQL.ContractTests/Approvals/approved-breaking.received.json
           if-no-files-found: ignore
