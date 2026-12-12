@@ -1,76 +1,95 @@
 # GraphQL Contract Tests
 
-.NET 10, MSTest v4, Hot Chocolate v16 and GraphQL Inspector in Testcontainers.
+A local-first, Verify-style contract-testing example using **.NET 10**, **MSTest 4**, **Hot Chocolate v16**, **DiffEngine**, and **GraphQL Inspector** running via .NET Testcontainers. Everything runs through `dotnet test` — no separate CLI project is needed, and the workflow works identically on **Windows, macOS, and Linux**.
 
-## Policy: block breaking changes only
+## How it works
 
-- A MSTest `[ClassInitialize]` automatically exports the **actual C# API schema** to `GraphQL.ContractTests/bin/Debug/net10.0/Schemas/current-api.graphql`.
-- `GraphQL.ContractTests/Schemas/baseline-api.graphql` is the separately versioned *published compatibility baseline*. GraphQL Inspector compares it with the current schema; breaking changes cause the compatibility test to fail.
-- Non-breaking SDL changes are **allowed** by the compatibility test. There is deliberately no assertion requiring an exact approved snapshot match.
-- GraphQL Inspector invokes a bundled `--onComplete` callback: **only if breaking changes exist** it writes `Reports/breaking-changes.json` (with type, path and message). The MSTest test fails and prints this report. If no breaking changes exist, it creates no report; a stale report is deleted at the beginning of each check. CI uploads the report as an artifact when present.
-- Execution errors (e.g. unavailable Docker or malformed SDL) throw exceptions and do not masquerade as breaking changes.
-- `GraphQL.ContractTests/Schemas/approved-api.graphql` is an optional, human-reviewed snapshot for recording the current expected schema; approving it **never** updates the compatibility baseline.
-- The example `SchemaContractTests` retains standalone fixtures for additive, removed-field, and exact snapshot comparison demonstrations. The exact snapshot test uses static fixture files only and is **not** checking the live C# DTOs.
+The source of truth is `GraphQL.ContractTests/Schemas/approved-api.graphql` **in `origin/main`**, not the editable copy in the current feature branch. Each test run exports the current SDL from the C# API via Hot Chocolate and compares it against `origin/main` using a pinned multi-arch GraphQL Inspector Docker image (`--onComplete` structured callback).
 
-## One-command test
+Each detected breaking change is identified by a deterministic SHA-256 fingerprint of Inspector's `type`, `path`, and **recursively canonicalized `meta`**. Human-readable messages, timestamps, and PR numbers do *not* contribute to the fingerprint. Approved exceptions live in the Git-tracked `GraphQL.ContractTests/Approvals/approved-breaking.json`.
 
-Requires .NET 10 SDK and Docker Engine:
+Two separate tests enforce two clear invariants:
+1. **`Executable_HotChocolate_schema_has_no_unapproved_breaking_changes`** — fails only for unapproved **BREAKING** changes against `origin/main` (additive/dangerous changes pass).
+2. **`Checked_in_schema_matches_executable_schema`** — ensures the checked-in `approved-api.graphql` matches the live schema so the next `main` baseline stays up to date.
+
+## Local development (Verify-style workflow)
+
+Requirements: .NET 10 SDK, Docker Engine (Docker Desktop / Colima / OrbStack), and a Git checkout with your remote default branch (`origin/main` or `origin/master`).
+
+All contract settings are resolved in order:
+1. `GraphQL.ContractTests/appsettings.json` (`GraphQLContract:<Key>`)
+2. `.csproj` MSBuild properties (`<GraphQLContract*>`, forwarded via `AssemblyMetadata`)
+3. `GRAPHQL_CONTRACT_*` environment variables
+4. Built-in defaults (e.g. `BaseRef` auto-detects `refs/remotes/origin/HEAD` → `origin/main` → `origin/master`; `LaunchDiffTool` defaults to `true`)
+
+Example `.csproj` configuration:
+
+```xml
+<PropertyGroup>
+  <GraphQLContractBaseRef>refs/remotes/origin/master</GraphQLContractBaseRef>
+  <GraphQLContractLaunchDiffTool>false</GraphQLContractLaunchDiffTool>
+</PropertyGroup>
+```
+
+If the remote ref is missing or stale, refresh it (substitute `master` if your repo uses `master`):
+
+```bash
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+```
+
+Run tests from Rider, Visual Studio, VS Code, or a terminal:
 
 ```bash
 dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj
 ```
 
-No separate export step, Node.js installation, or local Dockerfile is needed.
+### When a schema change is additive (non-breaking)
 
-## Snapshot review and approval (optional)
+1. `Checked_in_schema_matches_executable_schema` fails and writes `GraphQL.ContractTests/Schemas/approved-api.received.graphql` (auto-opening your local diff tool via `DiffEngine`).
+2. Review the diff and accept `approved-api.received.graphql` over `approved-api.graphql`.
+3. Rerun `dotnet test` — the stale `.received.graphql` file is deleted automatically.
 
-After editing Query, Mutation, or a DTO:
+### When a schema change is intentionally breaking
 
-```bash
-dotnet run --project GraphQL.SchemaApproval -- status
+1. `Executable_HotChocolate_schema_has_no_unapproved_breaking_changes` fails and writes `GraphQL.ContractTests/Approvals/approved-breaking.received.json` alongside `approved-breaking.json` (auto-opening your local diff tool locally; disabled automatically on CI).
+2. The received file merges your existing approvals with the new unapproved breaking change(s), pre-populated with `fingerprint`, `type`, `path`, `message`, UTC `approvedAt`, and a placeholder `"reason": "TODO: explain why this breaking change is acceptable"`.
+3. Replace each `TODO:` reason with a real justification (empty or `TODO:` reasons are rejected so blindly copying the file still fails).
+4. Accept `approved-breaking.received.json` over `approved-breaking.json` and `approved-api.received.graphql` over `approved-api.graphql`.
+5. Rerun `dotnet test` — both `.received.*` files are deleted automatically. Commit both updated files in your PR for review.
+
+To disable auto-launching local diff tools, set `"LaunchDiffTool": false` in `appsettings.json`, `<GraphQLContractLaunchDiffTool>false</GraphQLContractLaunchDiffTool>` in `.csproj`, or `GRAPHQL_CONTRACT_LAUNCH_DIFF_TOOL=false` (or `DiffEngine_Disabled=true`).
+
+### How the baseline advances
+
+The copy of `approved-api.graphql` in a feature branch is a **candidate**. The compatibility test always reads the previous reference from `origin/main` via `git show`; editing the candidate file cannot bypass breaking-change checks. Once the PR is reviewed and merged, the newly committed SDL becomes the reference for the next PR.
+
+Approval history remains in Git; v1 does not expire an identical historical fingerprint after the `main` baseline advances.
+
+## Azure Pipelines
+
+Use built-in tasks on an agent with Docker:
+
+```yaml
+steps:
+  - checkout: self
+    fetchDepth: 0
+
+  - bash: |
+      git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+    displayName: Fetch reference schema
+
+  - task: UseDotNet@2
+    inputs:
+      version: '10.0.x'
+
+  - task: DotNetCoreCLI@2
+    inputs:
+      command: test
+      projects: 'GraphQL.ContractTests/GraphQL.ContractTests.csproj'
 ```
 
-This exports a fresh schema to `GraphQL.ContractTests/Schemas/current-api.received.graphql` and reports whether it differs from `approved-api.graphql`. Inspect the SDL and diff. To explicitly accept:
+## Useful links
 
-```bash
-dotnet run --project GraphQL.SchemaApproval -- approve
-```
-
-The `approve` command regenerates the received SDL and copies it to `approved-api.graphql`. Commit that file after review. The received file stays untracked; the approved snapshot is Git-tracked.
-
-**Important:** Approval does not waive breaking changes. `baseline-api.graphql` remains untouched. It must only change as part of an intentional, separately reviewed API-version/release-baseline process; never automatically as part of snapshot approval.
-
-## Example operations
-
-```graphql
-query { hello bookById(id: 1) { id title author } }
-mutation { createBook(title: "Example", author: "Someone") { id title author } }
-```
-
-Run the sample ASP.NET server with `dotnet run --project GraphQL.SampleApi`.
-
-CI: `.github/workflows/test.yml`.
-
-## Breaking-change report
-
-The file exists **only when at least one breaking change is found**:
-
-`GraphQL.ContractTests/bin/Debug/net10.0/Reports/breaking-changes.json`
-
-Example shape:
-
-```json
-{
-  "breakingChanges": [
-    {
-      "type": "FIELD_REMOVED",
-      "path": "Book.author",
-      "message": "Field 'author' was removed from object type 'Book'",
-      "criticality": "BREAKING",
-      "reason": null
-    }
-  ]
-}
-```
-
-This is generated using GraphQL Inspector's official `--onComplete` extension mechanism and **not** by parsing terminal output or assuming that every non-zero exit code means a breaking change. The example values above are illustrative; exact messages depend on Inspector's version.
+- [GraphQL Inspector diff](https://the-guild.dev/graphql/inspector/docs/commands/diff)
+- [Verify / DiffEngine](https://github.com/VerifyTests/DiffEngine)
+- [Microsoft package validation / ApiCompat](https://learn.microsoft.com/dotnet/fundamentals/apicompat/package-validation/overview)
