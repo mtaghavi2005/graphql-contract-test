@@ -1,30 +1,37 @@
-using GraphQL.ContractTests.Contract;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using GraphQL.ContractTesting;
+using HotChocolate.Execution;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace GraphQL.ContractTests;
+namespace GraphQL.SampleApi.ContractTests;
 
 [TestClass]
 public sealed class ActualApiSchemaTests
 {
     private static readonly GraphQLContractSettings Settings = GraphQLContractSettings.Load();
+    private static string _currentSchemaSdl = "";
 
     [ClassInitialize]
-    public static async Task InitializeAsync(TestContext context) =>
-        await SchemaExportSetup.ExportCurrentSchemaAsync(Settings);
+    public static async Task InitializeAsync(TestContext context)
+    {
+        var schema = await new ServiceCollection()
+            .AddSampleGraphQL()
+            .BuildSchemaAsync();
+
+        _currentSchemaSdl = schema.ToString();
+    }
 
     [TestMethod]
     public void Executable_HotChocolate_schema_is_exported()
     {
-        var path = Settings.ResolveCurrentSchemaFullPath();
-        Assert.IsTrue(File.Exists(path), "The live Hot Chocolate schema must be exported by ClassInitialize.");
-        Assert.IsFalse(string.IsNullOrWhiteSpace(File.ReadAllText(path)));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(_currentSchemaSdl),
+            "The live Hot Chocolate schema must be built by ClassInitialize.");
     }
 
     [TestMethod]
     public async Task Executable_HotChocolate_schema_has_no_unapproved_breaking_changes()
     {
         // Reads the reference schema from the configured Git baseline ref, never from this branch.
-        var result = await ContractWorkflow.CheckBreakingChangesAsync(Settings, exportCurrent: false);
+        var result = await ContractWorkflow.CheckBreakingChangesAsync(Settings, _currentSchemaSdl);
         if (result.UnapprovedChanges.Count != 0)
         {
             var summary = string.Join(Environment.NewLine,
@@ -45,7 +52,7 @@ public sealed class ActualApiSchemaTests
     {
         // Separate synchronization invariant: the next baseline must reflect the code.
         // The compatibility test above STILL compares against the Git baseline ref.
-        var sync = await ContractWorkflow.CheckSchemaSyncAsync(Settings);
+        var sync = await ContractWorkflow.CheckSchemaSyncAsync(Settings, _currentSchemaSdl);
         if (!sync.InSync)
         {
             Assert.Fail(

@@ -1,42 +1,56 @@
-name: Contract Tests
+name: Contract & Library Tests
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
+    inputs:
+      run-smoke-test:
+        description: Run the end-to-end breaking-change approval smoke test
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      run-smoke-test:
+        description: Run the end-to-end breaking-change approval smoke test
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Run Tests
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - name: Checkout with Git history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Fetch approved main reference
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - name: Install .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       - name: Check Docker
         run: docker info
-      - name: Restore
-        run: dotnet restore GraphQL.ContractTests/GraphQL.ContractTests.csproj
-      - name: Test
-        run: dotnet test GraphQL.ContractTests/GraphQL.ContractTests.csproj --no-restore --logger "console;verbosity=normal"
-      - name: End-to-end removal, approval, and baseline refresh (PR smoke test)
-        if: github.event_name == 'pull_request'
+      - name: Restore & Build
+        run: dotnet build GraphQL.ContractTest.slnx -c Release
+      - name: Test GraphQL.ContractTesting library
+        run: dotnet test tests/GraphQL.ContractTesting.Tests/GraphQL.ContractTesting.Tests.csproj --no-build -c Release --logger "console;verbosity=normal"
+      - name: Test sample API contract workflow
+        run: dotnet test samples/GraphQL.SampleApi.ContractTests/GraphQL.SampleApi.ContractTests.csproj --no-build -c Release --logger "console;verbosity=normal"
+      - name: End-to-end removal, approval, and baseline refresh (smoke test)
+        if: inputs.run-smoke-test
         shell: pwsh
         run: .github/scripts/smoke-approval.ps1
       - name: Upload unapproved breaking changes
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: graphql-unapproved-breaking-changes
-          path: GraphQL.ContractTests/Approvals/approved-breaking.received.json
+          path: samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.received.json
           if-no-files-found: ignore

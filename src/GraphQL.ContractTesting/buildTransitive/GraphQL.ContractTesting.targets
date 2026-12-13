@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <AssemblyMetadata Include="GraphQLContract.ApprovedSchemaPath" Value="$(GraphQLContractApprovedSchemaPath)" Condition="'$(GraphQLContractApprovedSchemaPath)' != ''" />
+    <AssemblyMetadata Include="GraphQLContract.ApprovedBreakingPath" Value="$(GraphQLContractApprovedBreakingPath)" Condition="'$(GraphQLContractApprovedBreakingPath)' != ''" />
+    <AssemblyMetadata Include="GraphQLContract.ArtifactsPath" Value="$(GraphQLContractArtifactsPath)" Condition="'$(GraphQLContractArtifactsPath)' != ''" />
+    <AssemblyMetadata Include="GraphQLContract.BaseRef" Value="$(GraphQLContractBaseRef)" Condition="'$(GraphQLContractBaseRef)' != ''" />
+    <AssemblyMetadata Include="GraphQLContract.InspectorImage" Value="$(GraphQLContractInspectorImage)" Condition="'$(GraphQLContractInspectorImage)' != ''" />
+    <AssemblyMetadata Include="GraphQLContract.LaunchDiffTool" Value="$(GraphQLContractLaunchDiffTool)" Condition="'$(GraphQLContractLaunchDiffTool)' != ''" />
+  </ItemGroup>
+</Project>

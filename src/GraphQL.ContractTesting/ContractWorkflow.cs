@@ -1,6 +1,6 @@
 using DiffEngine;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public sealed record BreakingCheckResult(
     string CurrentSchemaPath,
@@ -17,24 +17,23 @@ public sealed record SchemaSyncResult(
 public static class ContractWorkflow
 {
     public static async Task<BreakingCheckResult> CheckBreakingChangesAsync(
-        GraphQLContractSettings settings, bool exportCurrent = true)
+        GraphQLContractSettings settings, string currentSchemaSdl)
     {
+        if (string.IsNullOrWhiteSpace(currentSchemaSdl))
+            throw new ArgumentException("Current GraphQL schema SDL must not be empty.", nameof(currentSchemaSdl));
+
         var artifacts = settings.ResolveArtifactsFullPath();
         Directory.CreateDirectory(artifacts);
 
         var receivedPath = settings.ResolveReceivedBreakingFullPath();
         var approvedPath = settings.ResolveApprovedBreakingFullPath();
 
-        // Delete stale received file even if a subsequent Git/export/Inspector step fails.
+        // Delete stale received file even if a subsequent Git/Inspector step fails.
         if (File.Exists(receivedPath))
             File.Delete(receivedPath);
 
-        var current = exportCurrent
-            ? await SchemaSources.ExportCurrentAsync(settings)
-            : settings.ResolveCurrentSchemaFullPath();
-
-        if (!File.Exists(current))
-            throw new FileNotFoundException("Current schema has not been generated.", current);
+        var current = settings.ResolveCurrentSchemaFullPath();
+        await SchemaSources.WriteNormalizedLfAsync(current, currentSchemaSdl);
 
         var baseline = Path.Combine(artifacts, "baseline-reference.graphql");
         await SchemaSources.WriteNormalizedLfAsync(
@@ -61,37 +60,37 @@ public static class ContractWorkflow
     }
 
     public static async Task<SchemaSyncResult> CheckSchemaSyncAsync(
-        GraphQLContractSettings settings, string? currentSchemaPath = null)
+        GraphQLContractSettings settings, string currentSchemaSdl)
     {
-        var current = currentSchemaPath ?? settings.ResolveCurrentSchemaFullPath();
+        if (string.IsNullOrWhiteSpace(currentSchemaSdl))
+            throw new ArgumentException("Current GraphQL schema SDL must not be empty.", nameof(currentSchemaSdl));
+
         var approvedPath = settings.ResolveApprovedSchemaFullPath();
         var receivedPath = settings.ResolveReceivedSchemaFullPath();
 
         if (File.Exists(receivedPath))
             File.Delete(receivedPath);
 
-        if (IsSnapshotInSync(settings, current))
+        if (IsSnapshotInSync(settings, currentSchemaSdl))
             return new SchemaSyncResult(true, approvedPath, null);
 
-        var currentContent = await File.ReadAllTextAsync(current);
         var approvedContent = File.Exists(approvedPath)
             ? await File.ReadAllTextAsync(approvedPath)
             : null;
-        await SchemaSources.WriteNormalizedLfAsync(receivedPath, currentContent);
+        await SchemaSources.WriteNormalizedLfAsync(receivedPath, currentSchemaSdl);
         await TryLaunchDiffAsync(settings, receivedPath, approvedPath);
 
-        return new SchemaSyncResult(false, approvedPath, receivedPath, FormatSchemaDiff(approvedContent, currentContent));
+        return new SchemaSyncResult(false, approvedPath, receivedPath, FormatSchemaDiff(approvedContent, currentSchemaSdl));
     }
 
-    public static bool IsSnapshotInSync(GraphQLContractSettings settings, string? currentSchemaPath = null)
+    public static bool IsSnapshotInSync(GraphQLContractSettings settings, string currentSchemaSdl)
     {
         var approvedPath = settings.ResolveApprovedSchemaFullPath();
-        var current = currentSchemaPath ?? settings.ResolveCurrentSchemaFullPath();
-        if (!File.Exists(approvedPath) || !File.Exists(current))
+        if (!File.Exists(approvedPath) || string.IsNullOrWhiteSpace(currentSchemaSdl))
             return false;
 
         return SchemaSources.Normalize(File.ReadAllText(approvedPath)) ==
-               SchemaSources.Normalize(File.ReadAllText(current));
+               SchemaSources.Normalize(currentSchemaSdl);
     }
 
     internal static string FormatSchemaDiff(string? approvedContent, string currentContent)

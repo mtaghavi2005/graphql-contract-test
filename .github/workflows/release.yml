@@ -1,0 +1,88 @@
+name: Release to NuGet
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version to publish (e.g. 0.1.0 or 0.1.0-preview.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Tests
+    uses: ./.github/workflows/test.yml
+    with:
+      run-smoke-test: false
+
+  publish:
+    name: Pack & Publish to NuGet
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Determine version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "value=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Publishing GraphQL.ContractTesting v${VERSION}"
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Pack GraphQL.ContractTesting
+        run: |
+          dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj \
+            -c Release \
+            -p:Version="${{ steps.version.outputs.value }}" \
+            -o artifacts/nupkg
+          unzip -l "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" | grep -q "buildTransitive/GraphQL.ContractTesting.targets"
+
+      - name: Upload NuGet package artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: graphql-contract-testing-nupkg
+          path: artifacts/nupkg/
+
+      # Uncomment once ready to publish releases to NuGet.org and GitHub Releases:
+      # - name: Push to NuGet.org
+      #   env:
+      #     NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      #   run: |
+      #     if [ -z "$NUGET_API_KEY" ]; then
+      #       echo "::error::NUGET_API_KEY secret is not configured. Add it in GitHub repository Settings -> Secrets and variables -> Actions."
+      #       exit 1
+      #     fi
+      #     dotnet nuget push "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" \
+      #       --api-key "$NUGET_API_KEY" \
+      #       --source https://api.nuget.org/v3/index.json \
+      #       --skip-duplicate
+      #
+      # - name: Create GitHub Release
+      #   if: github.event_name == 'push'
+      #   env:
+      #     GH_TOKEN: ${{ github.token }}
+      #   run: |
+      #     gh release create "${GITHUB_REF_NAME}" \
+      #       "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" \
+      #       "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.snupkg" \
+      #       --generate-notes

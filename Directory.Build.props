@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(TF_BUILD)' == 'true'">true</ContinuousIntegrationBuild>
+    <IsPackable>false</IsPackable>
+
+    <!-- Shared NuGet package metadata -->
+    <Version>0.1.0</Version>
+    <Authors>Mohammad Taghavi</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/mtaghavi2005/graphql-contract-test</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/mtaghavi2005/graphql-contract-test</PackageProjectUrl>
+    <PackageTags>graphql;contract-testing;graphql-inspector;hotchocolate;testing;diffengine;verify</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+</Project>

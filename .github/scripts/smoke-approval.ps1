@@ -9,12 +9,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$TypesCs = Join-Path $Root 'GraphQL.SampleApi/Types.cs'
-$ApprovedSchema = Join-Path $Root 'GraphQL.ContractTests/Schemas/approved-api.graphql'
-$ReceivedSchema = Join-Path $Root 'GraphQL.ContractTests/Schemas/approved-api.received.graphql'
-$ApprovedBreaking = Join-Path $Root 'GraphQL.ContractTests/Approvals/approved-breaking.json'
-$ReceivedBreaking = Join-Path $Root 'GraphQL.ContractTests/Approvals/approved-breaking.received.json'
-$TestProject = Join-Path $Root 'GraphQL.ContractTests/GraphQL.ContractTests.csproj'
+$TypesCs = Join-Path $Root 'samples/GraphQL.SampleApi/Types.cs'
+$ApprovedSchema = Join-Path $Root 'samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.graphql'
+$ReceivedSchema = Join-Path $Root 'samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.received.graphql'
+$ApprovedBreaking = Join-Path $Root 'samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.json'
+$ReceivedBreaking = Join-Path $Root 'samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.received.json'
+$TestProject = Join-Path $Root 'samples/GraphQL.SampleApi.ContractTests/GraphQL.SampleApi.ContractTests.csproj'
 $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
 function Invoke-ContractTests {

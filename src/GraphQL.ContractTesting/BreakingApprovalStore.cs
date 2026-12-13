@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public sealed class ApprovalDocument
 {

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>GraphQL.ContractTesting</PackageId>
+    <Description>Local-first, Verify-style GraphQL schema contract testing engine powered by GraphQL Inspector, Testcontainers, and DiffEngine.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DiffEngine" />
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GraphQL.ContractTesting.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\GraphQL.ContractTesting.targets" Pack="true" PackagePath="buildTransitive\" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

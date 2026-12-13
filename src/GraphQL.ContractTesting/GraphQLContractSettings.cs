@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 /// <summary>
 /// Project-agnostic settings for GraphQL contract verification.
@@ -15,7 +15,6 @@ public sealed class GraphQLContractSettings
 {
     public const string SectionName = "GraphQLContract";
     public const string BaseRefEnvironmentVariable = "GRAPHQL_CONTRACT_BASE_REF";
-    public const string ApiProjectPathEnvironmentVariable = "GRAPHQL_CONTRACT_API_PROJECT_PATH";
     public const string ApprovedSchemaPathEnvironmentVariable = "GRAPHQL_CONTRACT_APPROVED_SCHEMA_PATH";
     public const string ApprovedBreakingPathEnvironmentVariable = "GRAPHQL_CONTRACT_APPROVED_BREAKING_PATH";
     public const string ArtifactsPathEnvironmentVariable = "GRAPHQL_CONTRACT_ARTIFACTS_PATH";
@@ -29,16 +28,12 @@ public sealed class GraphQLContractSettings
     };
 
     public string RepositoryRoot { get; init; } = "";
-    public string ApiProjectPath { get; init; } = "";
     public string ApprovedSchemaPath { get; init; } = "";
     public string ApprovedBreakingPath { get; init; } = "";
     public string? ArtifactsPath { get; init; }
     public string? BaseRef { get; init; }
     public string InspectorImage { get; init; } = InspectorRunner.DefaultImage;
     public bool LaunchDiffTool { get; init; } = true;
-
-    public string ResolveApiProjectFullPath() =>
-        ResolveRepoPath(ApiProjectPath, nameof(ApiProjectPath));
 
     public string ResolveApprovedSchemaGitPath()
     {
@@ -112,7 +107,6 @@ public sealed class GraphQLContractSettings
             return new GraphQLContractSettings
             {
                 RepositoryRoot = root,
-                ApiProjectPath = ReadSetting(section, projectMetadata, nameof(ApiProjectPath), ApiProjectPathEnvironmentVariable) ?? "",
                 ApprovedSchemaPath = ReadSetting(section, projectMetadata, nameof(ApprovedSchemaPath), ApprovedSchemaPathEnvironmentVariable) ?? "",
                 ApprovedBreakingPath = ReadSetting(section, projectMetadata, nameof(ApprovedBreakingPath), ApprovedBreakingPathEnvironmentVariable) ?? "",
                 ArtifactsPath = ReadSetting(section, projectMetadata, nameof(ArtifactsPath), ArtifactsPathEnvironmentVariable),

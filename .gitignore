@@ -3,7 +3,8 @@
 .vs/
 .idea/
 TestResults/
+artifacts/
 
-GraphQL.ContractTests/Schemas/current-api.graphql
+**/current-api.graphql
 **/*.received.graphql
 **/*.received.json

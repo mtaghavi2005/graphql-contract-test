@@ -1,4 +1,4 @@
-namespace GraphQL.ContractTests.Contract;
+namespace GraphQL.ContractTesting;
 
 public static class SchemaSources
 {
@@ -7,24 +7,6 @@ public static class SchemaSources
         "refs/remotes/origin/main",
         "refs/remotes/origin/master"
     ];
-
-    public static async Task<string> ExportCurrentAsync(GraphQLContractSettings settings)
-    {
-        var output = settings.ResolveCurrentSchemaFullPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        if (File.Exists(output))
-            File.Delete(output);
-
-        await ExternalProcess.ExecuteAsync(
-            "dotnet", settings.RepositoryRoot,
-            "run", "--project", settings.ResolveApiProjectFullPath(),
-            "--no-launch-profile", "--", "schema", "export", "--output", output);
-
-        if (!File.Exists(output) || new FileInfo(output).Length == 0)
-            throw new InvalidOperationException("Hot Chocolate schema export did not create a nonempty SDL file.");
-
-        return output;
-    }
 
     /// <summary>
     /// Resolves the remote-tracking baseline ref in order:
@@ -61,22 +43,58 @@ public static class SchemaSources
     {
         var resolvedRef = await ResolveBaseRefAsync(settings);
         var gitPath = settings.ResolveApprovedSchemaGitPath();
-        try
+
+        var schema = await TryExecuteGitAsync(settings.RepositoryRoot, "show", $"{resolvedRef}:{gitPath}");
+        if (schema is null)
         {
-            var schema = await ExternalProcess.ExecuteAsync(
-                "git", settings.RepositoryRoot, "show", $"{resolvedRef}:{gitPath}");
-            if (string.IsNullOrWhiteSpace(schema))
-                throw new InvalidOperationException($"The baseline schema reference at '{resolvedRef}:{gitPath}' is empty.");
-            return schema;
+            var previousPath = await TryFindRenamedBaselinePathAsync(settings.RepositoryRoot, resolvedRef, gitPath);
+            if (previousPath is not null)
+                schema = await TryExecuteGitAsync(settings.RepositoryRoot, "show", $"{resolvedRef}:{previousPath}");
         }
-        catch (InvalidOperationException exception)
+
+        if (schema is null)
         {
             throw new InvalidOperationException(
                 $"Cannot read the approved schema from '{resolvedRef}:{gitPath}'. Fetch the target branch before running " +
                 $"contract tests, or configure {GraphQLContractSettings.SectionName}:BaseRef in appsettings.json / " +
                 $"{GraphQLContractSettings.BaseRefEnvironmentVariable}. " +
-                "No fallback to a feature-branch schema is allowed.", exception);
+                "No fallback to a feature-branch schema is allowed.");
         }
+
+        if (string.IsNullOrWhiteSpace(schema))
+            throw new InvalidOperationException($"The baseline schema reference at '{resolvedRef}:{gitPath}' is empty.");
+
+        return schema;
+    }
+
+    internal static async Task<string?> TryFindRenamedBaselinePathAsync(
+        string repositoryRoot, string resolvedRef, string currentGitPath)
+    {
+        var diff = await TryExecuteGitAsync(
+            repositoryRoot, "diff", "--find-renames", "--diff-filter=R", "--name-status", "-z", resolvedRef);
+        if (string.IsNullOrEmpty(diff))
+            return null;
+
+        return ParseRenamedPath(diff, currentGitPath);
+    }
+
+    internal static string? ParseRenamedPath(string nullSeparatedNameStatus, string currentGitPath)
+    {
+        var normalizedTarget = currentGitPath.Replace('\\', '/').TrimStart('/');
+        var tokens = nullSeparatedNameStatus.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i + 2 < tokens.Length; i += 3)
+        {
+            var status = tokens[i];
+            if (!status.StartsWith('R'))
+                continue;
+
+            var oldPath = tokens[i + 1].Replace('\\', '/').TrimStart('/');
+            var newPath = tokens[i + 2].Replace('\\', '/').TrimStart('/');
+            if (string.Equals(newPath, normalizedTarget, StringComparison.Ordinal))
+                return oldPath;
+        }
+
+        return null;
     }
 
     public static string Normalize(string s) => s.Replace("\r\n", "\n").Trim();
