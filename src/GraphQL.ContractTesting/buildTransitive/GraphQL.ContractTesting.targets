@@ -1,6 +1,5 @@
 <Project>
   <ItemGroup>
-    <AssemblyMetadata Include="GraphQLContract.ApiProjectPath" Value="$(GraphQLContractApiProjectPath)" Condition="'$(GraphQLContractApiProjectPath)' != ''" />
     <AssemblyMetadata Include="GraphQLContract.ApprovedSchemaPath" Value="$(GraphQLContractApprovedSchemaPath)" Condition="'$(GraphQLContractApprovedSchemaPath)' != ''" />
     <AssemblyMetadata Include="GraphQLContract.ApprovedBreakingPath" Value="$(GraphQLContractApprovedBreakingPath)" Condition="'$(GraphQLContractApprovedBreakingPath)' != ''" />
     <AssemblyMetadata Include="GraphQLContract.ArtifactsPath" Value="$(GraphQLContractArtifactsPath)" Condition="'$(GraphQLContractArtifactsPath)' != ''" />

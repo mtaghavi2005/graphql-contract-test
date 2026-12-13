@@ -1,10 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
+
+    <!--
+      Demonstrates configuring GraphQL.ContractTesting via MSBuild properties
+      (forwarded automatically into AssemblyMetadata by buildTransitive/GraphQL.ContractTesting.targets).
+      Resolution order: appsettings.json -> .csproj properties -> GRAPHQL_CONTRACT_* env vars -> defaults.
+    -->
+    <GraphQLContractLaunchDiffTool>true</GraphQLContractLaunchDiffTool>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GraphQL.ContractTesting\GraphQL.ContractTesting.csproj" />
+    <ProjectReference Include="..\GraphQL.SampleApi\GraphQL.SampleApi.csproj" />
   </ItemGroup>
 
   <ItemGroup>

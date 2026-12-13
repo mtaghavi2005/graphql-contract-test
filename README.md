@@ -33,7 +33,6 @@ Example `.csproj` configuration in a consuming test project:
 
 ```xml
 <PropertyGroup>
-  <GraphQLContractApiProjectPath>samples/GraphQL.SampleApi/GraphQL.SampleApi.csproj</GraphQLContractApiProjectPath>
   <GraphQLContractApprovedSchemaPath>samples/GraphQL.SampleApi.ContractTests/Schemas/approved-api.graphql</GraphQLContractApprovedSchemaPath>
   <GraphQLContractApprovedBreakingPath>samples/GraphQL.SampleApi.ContractTests/Approvals/approved-breaking.json</GraphQLContractApprovedBreakingPath>
   <GraphQLContractBaseRef>refs/remotes/origin/master</GraphQLContractBaseRef>

@@ -17,6 +17,6 @@
 
   <ItemGroup>
     <None Include="buildTransitive\GraphQL.ContractTesting.targets" Pack="true" PackagePath="buildTransitive\" />
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

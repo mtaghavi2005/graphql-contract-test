@@ -8,24 +8,6 @@ public static class SchemaSources
         "refs/remotes/origin/master"
     ];
 
-    public static async Task<string> ExportCurrentAsync(GraphQLContractSettings settings)
-    {
-        var output = settings.ResolveCurrentSchemaFullPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        if (File.Exists(output))
-            File.Delete(output);
-
-        await ExternalProcess.ExecuteAsync(
-            "dotnet", settings.RepositoryRoot,
-            "run", "--project", settings.ResolveApiProjectFullPath(),
-            "--no-launch-profile", "--", "schema", "export", "--output", output);
-
-        if (!File.Exists(output) || new FileInfo(output).Length == 0)
-            throw new InvalidOperationException("Hot Chocolate schema export did not create a nonempty SDL file.");
-
-        return output;
-    }
-
     /// <summary>
     /// Resolves the remote-tracking baseline ref in order:
     /// 1. <see cref="GraphQLContractSettings.BaseRef"/> (loaded from appsettings.json, then GRAPHQL_CONTRACT_BASE_REF)
