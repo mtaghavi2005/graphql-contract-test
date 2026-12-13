@@ -7,8 +7,11 @@
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(TF_BUILD)' == 'true'">true</ContinuousIntegrationBuild>
     <IsPackable>false</IsPackable>
 
+    <!-- Automatic SemVer via MinVer (tags like v0.1.0, auto-incremented between tags) -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
+
     <!-- Shared NuGet package metadata -->
-    <Version>0.1.0</Version>
     <Authors>Mohammad Taghavi</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
