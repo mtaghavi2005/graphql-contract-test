@@ -1,14 +1,23 @@
-name: Release to NuGet
+name: Release
 
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    branches:
+      - main
   workflow_dispatch:
     inputs:
+      bump:
+        description: Version bump to apply to the latest vX.Y.Z tag (starts at 0.1.0 if none exists)
+        required: false
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
       version:
-        description: Semantic version to publish (e.g. 0.1.0 or 0.1.0-preview.1)
-        required: true
+        description: Optional explicit SemVer override (e.g. 0.1.0-preview.1; overrides bump)
+        required: false
         type: string
 
 permissions:
@@ -21,28 +30,75 @@ jobs:
     with:
       run-smoke-test: false
 
-  publish:
-    name: Pack & Publish to NuGet
+  release:
+    name: Pack & Tag Release
     needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - name: Checkout
+      - name: Checkout with Git history
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - name: Determine version
+      - name: Calculate next semantic version
         id: version
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ inputs.version }}"
+          if [ -n "${{ inputs.version }}" ]; then
+            NEXT="${{ inputs.version }}"
+            NEXT="${NEXT#v}"
           else
-            VERSION="${GITHUB_REF_NAME#v}"
+            LATEST_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+            if [ -z "$LATEST_TAG" ]; then
+              NEXT="0.1.0"
+            else
+              CLEAN="${LATEST_TAG#v}"
+              IFS='.' read -r MAJOR MINOR PATCH <<< "${CLEAN%%-*}"
+
+              if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.bump }}" ]; then
+                BUMP="${{ inputs.bump }}"
+              else
+                COMMIT_MSG=$(git log -1 --pretty=%B)
+                if echo "$COMMIT_MSG" | grep -qE '(^BREAKING CHANGE:|^[a-z]+(\([^)]+\))?!:)'; then
+                  BUMP="major"
+                elif echo "$COMMIT_MSG" | grep -qE '^feat(\([^)]+\))?:'; then
+                  BUMP="minor"
+                else
+                  BUMP="patch"
+                fi
+              fi
+
+              case "$BUMP" in
+                major)
+                  MAJOR=$((MAJOR + 1))
+                  MINOR=0
+                  PATCH=0
+                  ;;
+                minor)
+                  MINOR=$((MINOR + 1))
+                  PATCH=0
+                  ;;
+                patch)
+                  PATCH=$((PATCH + 1))
+                  ;;
+              esac
+              NEXT="${MAJOR}.${MINOR}.${PATCH}"
+            fi
           fi
-          echo "value=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Publishing GraphQL.ContractTesting v${VERSION}"
+
+          TAG="v${NEXT}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag ${TAG} already exists."
+            exit 1
+          fi
+
+          echo "value=${NEXT}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Next release version: ${NEXT} (tag: ${TAG})"
 
       - name: Install .NET 10
         uses: actions/setup-dotnet@v6
@@ -50,10 +106,11 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Pack GraphQL.ContractTesting
+        shell: bash
         run: |
           dotnet pack src/GraphQL.ContractTesting/GraphQL.ContractTesting.csproj \
             -c Release \
-            -p:Version="${{ steps.version.outputs.value }}" \
+            -p:MinVerVersionOverride="${{ steps.version.outputs.value }}" \
             -o artifacts/nupkg
           unzip -l "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" | grep -q "buildTransitive/GraphQL.ContractTesting.targets"
 
@@ -63,7 +120,7 @@ jobs:
           name: graphql-contract-testing-nupkg
           path: artifacts/nupkg/
 
-      # Uncomment once ready to publish releases to NuGet.org and GitHub Releases:
+      # Uncomment once ready to publish releases to NuGet.org:
       # - name: Push to NuGet.org
       #   env:
       #     NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
@@ -76,13 +133,11 @@ jobs:
       #       --api-key "$NUGET_API_KEY" \
       #       --source https://api.nuget.org/v3/index.json \
       #       --skip-duplicate
-      #
-      # - name: Create GitHub Release
-      #   if: github.event_name == 'push'
-      #   env:
-      #     GH_TOKEN: ${{ github.token }}
-      #   run: |
-      #     gh release create "${GITHUB_REF_NAME}" \
-      #       "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.nupkg" \
-      #       "artifacts/nupkg/GraphQL.ContractTesting.${{ steps.version.outputs.value }}.snupkg" \
-      #       --generate-notes
+
+      - name: Create and push Git tag
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.version.outputs.tag }}" -m "Release ${{ steps.version.outputs.tag }}"
+          git push origin "${{ steps.version.outputs.tag }}"
